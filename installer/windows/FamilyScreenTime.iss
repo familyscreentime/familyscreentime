@@ -1,6 +1,7 @@
 ; Installer of the Windows client, built by the "Windows client" workflow:
 ;   ISCC.exe /DAppVersion=0.27.0 FamilyScreenTime.iss
 ; from the release build in apps\family_screen_time\build\windows\x64\runner\Release.
+; Signed by sign.ps1, which defines Sign and the "certum" sign tool.
 ;
 ; Installed for every account of the PC (administrator rights needed, so a
 ; child with a standard account can neither install nor remove it). The
@@ -46,6 +47,11 @@ LicenseFile=..\..\LICENSE
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+#ifdef Sign
+; The installer and its uninstaller, signed as they are built.
+SignTool=certum
+SignedUninstaller=yes
+#endif
 CloseApplications=force
 RestartApplications=no
 

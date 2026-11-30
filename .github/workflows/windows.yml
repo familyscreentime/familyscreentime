@@ -2,13 +2,6 @@ name: Windows client
 
 on:
   push:
-    # Every branch (naming tags alone would leave them out), and a release:
-    # signed through SignPath (see CODE_SIGNING.md), once the project is set
-    # up there. Path filters do not apply to tags.
-    branches:
-      - '**'
-    tags:
-      - 'windows-v*'
     paths:
       - 'apps/family_screen_time/**'
       - 'packages/screentime_engine/**'
@@ -25,14 +18,7 @@ on:
 
 jobs:
   build:
-    # SignPath's conditions: every job leading to a signing request runs on
-    # GitHub-hosted runners.
     runs-on: windows-latest
-    env:
-      # Signed only for a release tag, and once SignPath is configured
-      # (repository variable SIGNPATH_ORGANIZATION_ID, secret
-      # SIGNPATH_API_TOKEN).
-      SIGN: ${{ startsWith(github.ref, 'refs/tags/windows-v') && vars.SIGNPATH_ORGANIZATION_ID != '' }}
     defaults:
       run:
         working-directory: apps/family_screen_time
@@ -66,28 +52,6 @@ jobs:
           $full = (Select-String -Path pubspec.yaml -Pattern '^version: (\S+)').Matches[0].Groups[1].Value
           "full=$full" >> $env:GITHUB_OUTPUT
           "app=$($full -replace '\+.*$', '')" >> $env:GITHUB_OUTPUT
-      # The app's own executable, signed before it goes into the installer.
-      - name: Upload the executable to sign
-        id: unsigned-app
-        if: env.SIGN == 'true'
-        uses: actions/upload-artifact@v6
-        with:
-          name: windows-app-unsigned
-          path: apps/family_screen_time/build/windows/x64/runner/Release/FamilyScreenTime.exe
-      - name: Sign the executable
-        if: env.SIGN == 'true'
-        uses: signpath/github-action-submit-signing-request@v1
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: family-screen-time
-          signing-policy-slug: release-signing
-          artifact-configuration-slug: windows-app
-          github-artifact-id: ${{ steps.unsigned-app.outputs.artifact-id }}
-          parameters: |
-            version: "${{ steps.version.outputs.full }}"
-          wait-for-completion: true
-          output-artifact-directory: apps/family_screen_time/build/windows/x64/runner/Release
       - name: Installer
         shell: pwsh
         run: |
@@ -100,39 +64,28 @@ jobs:
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
           & $iscc "/DAppVersion=${{ steps.version.outputs.app }}" "/DProductVersion=${{ steps.version.outputs.full }}" ..\..\installer\windows\FamilyScreenTime.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
-      - name: Upload the installer to sign
-        id: unsigned-installer
-        if: env.SIGN == 'true'
-        uses: actions/upload-artifact@v6
-        with:
-          name: windows-installer-unsigned
-          path: installer/windows/Output/*.exe
-      - name: Sign the installer
-        if: env.SIGN == 'true'
-        uses: signpath/github-action-submit-signing-request@v1
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: family-screen-time
-          signing-policy-slug: release-signing
-          artifact-configuration-slug: windows-installer
-          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
-          parameters: |
-            version: "${{ steps.version.outputs.full }}"
-            appVersion: "${{ steps.version.outputs.app }}"
-          wait-for-completion: true
-          output-artifact-directory: installer/windows/Signed
-      # Signed when it could be, else as built.
-      - name: Installer to publish
-        shell: pwsh
-        run: |
-          $out = if ($env:SIGN -eq 'true') { 'Signed' } else { 'Output' }
-          New-Item -ItemType Directory -Force ..\..\installer\windows\Publish | Out-Null
-          Copy-Item "..\..\installer\windows\$out\*.exe" ..\..\installer\windows\Publish
+      # Unsigned, for testing.
       - uses: actions/upload-artifact@v6
         with:
           name: windows-installer
-          path: installer/windows/Publish/*.exe
+          path: installer/windows/Output/*.exe
+      # What sign.ps1 needs to sign a release on the project lead's PC
+      # (the certificate is on SimplySign, out of reach of the CI): the app,
+      # the installer's script and files, and the version.
+      - name: Version for signing
+        shell: pwsh
+        run: Set-Content ..\..\installer\windows\version.txt "${{ steps.version.outputs.full }}"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-package
+          path: |
+            apps/family_screen_time/build/windows/x64/runner/Release/
+            apps/family_screen_time/windows/runner/resources/app_icon.ico
+            LICENSE
+            installer/windows/FamilyScreenTime.iss
+            installer/windows/info-*.txt
+            installer/windows/sign.ps1
+            installer/windows/version.txt
       # The compiled Dart code, to find where a crash happened (see the
       # address in %LOCALAPPDATA%\FamilyScreenTime\logs).
       - uses: actions/upload-artifact@v6
@@ -142,3 +95,15 @@ jobs:
             apps/family_screen_time/build/windows/x64/runner/Release/data/app.so
             apps/family_screen_time/build/symbols/
 
+      # sign.ps1 tried end to end, with a throwaway self-signed certificate
+      # trusted on this runner only (after the package is uploaded unsigned).
+      - name: Try the signing script
+        shell: pwsh
+        run: |
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Family Screen Time CI test' -CertStoreLocation Cert:\CurrentUser\My
+          $file = Join-Path $env:RUNNER_TEMP 'test.cer'
+          Export-Certificate -Cert $cert -FilePath $file | Out-Null
+          Import-Certificate -FilePath $file -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+          Import-Certificate -FilePath $file -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
+          ..\..\installer\windows\sign.ps1 -Serial $cert.SerialNumber
+          if ($LASTEXITCODE -ne 0) { exit 1 }

@@ -1,0 +1,4 @@
+# Built by the workflow or by sign.ps1.
+Output/
+Signed/
+version.txt

@@ -13,11 +13,14 @@ family's devices. Commits made by Claude say so in their message.
 Website: https://familyscreentime.org · Repository:
 https://github.com/familyscreentime/familyscreentime
 
-## Code signing policy
+## Code signing
 
-The Windows installer is signed through SignPath: free code signing
-provided by SignPath.io, certificate by SignPath Foundation. See
-[CODE_SIGNING.md](CODE_SIGNING.md).
+Windows releases are signed by Olivier Berten with a Certum Open Source
+code signing certificate ("Open Source Developer Olivier Berten"), on his
+PC: the certificate is on Certum's SimplySign, out of reach of the CI. The
+"Windows client" workflow leaves a `windows-package` artifact; unzipped,
+`installer\windows\sign.ps1` signs the app's files, builds the installer
+and signs it with its uninstaller (see the script for what it needs).
 
 ## Repository contents
 

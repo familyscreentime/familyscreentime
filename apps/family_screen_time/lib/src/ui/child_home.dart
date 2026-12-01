@@ -532,7 +532,7 @@ class _ChildHomeState extends State<ChildHome> with WidgetsBindingObserver {
           if (icon != null)
             Image.memory(icon, width: 20, height: 20, gaplessPlayback: true)
           else
-            const Icon(Icons.android, size: 20),
+            const Icon(Icons.apps, size: 20),
           const SizedBox(width: 8),
           Expanded(
             child: Text(

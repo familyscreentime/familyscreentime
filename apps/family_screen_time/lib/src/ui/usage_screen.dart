@@ -380,7 +380,7 @@ Widget appIcon(AppInfo? info, {double size = 40, String? package}) {
     return Icon(Icons.ondemand_video, size: size);
   }
   if (package != null && isAwayApp(package)) return Icon(Icons.tv, size: size);
-  return Icon(Icons.android, size: size);
+  return Icon(Icons.apps, size: size);
 }
 
 class _AppTile extends StatelessWidget {

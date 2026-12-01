@@ -239,7 +239,7 @@ class _LimitScreenState extends State<LimitScreen> {
                 ListTile(
                   dense: true,
                   leading: _info[app]?.icon == null
-                      ? const Icon(Icons.android)
+                      ? const Icon(Icons.apps)
                       : Image.memory(
                           _info[app]!.icon!,
                           width: 28,

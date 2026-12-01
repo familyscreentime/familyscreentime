@@ -67,6 +67,21 @@ void main() {
     expect(r.totalByDay[DateTime(2026, 10, 20)], min(30));
   });
 
+  test('two windows of an app at once count once for it, too', () {
+    // A game and its loading window: the app never counts more than the
+    // device.
+    final report = buildUsageReport(
+      [use('javaw', at(19, 16), 40), use('javaw', at(19, 16, 30), 20)],
+      childId: 'emma',
+      now: at(19, 20),
+      days: 1,
+    );
+    expect(report.total, min(50));
+    final app = report.apps.single;
+    expect(app.total, min(50));
+    expect(app.byHour[16], min(50));
+  });
+
   test('night time is spotted', () {
     final tiktok = report(7).apps.first;
     expect(tiktok.night, min(60));

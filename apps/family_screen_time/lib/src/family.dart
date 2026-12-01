@@ -36,6 +36,8 @@ const knownSystemPackages = {
   'applicationframehost.exe',
   'systemsettings.exe',
   'taskmgr.exe',
+  // Windows: Microsoft Family Safety's own notices.
+  'wpcmon.exe',
 };
 
 /// Home screens of the usual makers: not counted in the statistics, even

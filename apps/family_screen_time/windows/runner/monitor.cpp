@@ -554,6 +554,9 @@ void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND hwnd, LONG, LONG,
                            DWORD, DWORD) {
     if (!hwnd) return;
     WindowApp app = AppOfWindow(hwnd);
+    // Its program and name, for the parents' list (an app without a
+    // shortcut in the Start menu would be known by its id only).
+    RememberApp(app.id, app.path, app.label);
     OnForegroundApp(app.id);
     SendForeground(app.id);
 }

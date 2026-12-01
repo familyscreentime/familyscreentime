@@ -3,7 +3,9 @@
 //
 // An app is named by the file name of its program, in lower case
 // ("msedge.exe", "minecraft.windows.exe"): it stays the same across
-// versions, unlike its folder.
+// versions, unlike its folder. A Java program (java.exe, javaw.exe) is
+// named by what it runs, from its command line: "java/minecraft",
+// "java/geogebra" (its .jar), "java/org.example.main" (its main class).
 #ifndef RUNNER_APP_INFO_H_
 #define RUNNER_APP_INFO_H_
 
@@ -23,6 +25,14 @@ std::string Utf8(const std::wstring& utf16);
 // The app id of the program at [path].
 std::string AppIdOfPath(const std::wstring& path);
 
+// What a Java program runs, from its command line: [key] for its app id
+// ("minecraft", "geogebra"), [label] its name; empty when unknown.
+struct JavaApp {
+  std::string key;
+  std::wstring label;
+};
+JavaApp JavaAppOf(const std::wstring& command_line);
+
 // The program of process [pid], or an empty string.
 std::wstring ProcessPath(DWORD pid);
 
@@ -31,6 +41,8 @@ std::wstring ProcessPath(DWORD pid);
 struct WindowApp {
   std::string id;
   std::wstring path;
+  // A Java program's name ("Minecraft"); empty for other apps.
+  std::wstring label;
   DWORD pid = 0;
 };
 WindowApp AppOfWindow(HWND hwnd);

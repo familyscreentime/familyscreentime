@@ -2,7 +2,9 @@
 
 // clang-format off
 #include <windows.h>
+#include <winternl.h>
 #include <appmodel.h>
+#include <shellapi.h>
 #include <shlobj.h>
 #include <shlwapi.h>
 #include <tlhelp32.h>
@@ -98,26 +100,159 @@ void SaveKnownApps(const std::map<std::string, KnownApp>& apps) {
   ::MoveFileExW(temp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING);
 }
 
-// Programs of processes, by process id, for a short while: a window's
-// process is asked for often.
-struct CachedPath {
+// The command line of process [pid] (Windows 8.1 and later), or an empty
+// string.
+std::wstring ProcessCommandLine(DWORD pid) {
+  using Query = LONG(NTAPI*)(HANDLE, PROCESSINFOCLASS, PVOID, ULONG, PULONG);
+  static Query query = reinterpret_cast<Query>(::GetProcAddress(
+      ::GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationProcess"));
+  if (!query) return std::wstring();
+  HANDLE process =
+      ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  if (!process) return std::wstring();
+  // ProcessCommandLineInformation.
+  const auto kCommandLine = static_cast<PROCESSINFOCLASS>(60);
+  std::wstring line;
+  ULONG size = 0;
+  query(process, kCommandLine, nullptr, 0, &size);
+  if (size >= sizeof(UNICODE_STRING) && size < (1u << 20)) {
+    std::vector<BYTE> buffer(size);
+    if (query(process, kCommandLine, buffer.data(), size, &size) >= 0) {
+      auto* text = reinterpret_cast<UNICODE_STRING*>(buffer.data());
+      if (text->Buffer && text->Length > 0) {
+        line.assign(text->Buffer, text->Length / sizeof(wchar_t));
+      }
+    }
+  }
+  ::CloseHandle(process);
+  return line;
+}
+
+// [name] as an app id part: lower case, letters, digits, '.', '_', '-'.
+std::string IdPart(const std::wstring& name) {
+  std::string out;
+  for (wchar_t c : Lower(name)) {
+    if ((c >= L'a' && c <= L'z') || (c >= L'0' && c <= L'9') || c == L'.' ||
+        c == L'_' || c == L'-') {
+      out += static_cast<char>(c);
+    } else if (!out.empty() && out.back() != '-') {
+      out += '-';
+    }
+  }
+  while (!out.empty() && out.back() == '-') out.pop_back();
+  return out;
+}
+
+// [stem] without a trailing version ("geogebra-5.2.1" is "geogebra"), so
+// that the app stays the same across versions.
+std::wstring WithoutVersion(std::wstring stem) {
+  for (size_t i = 1; i + 1 < stem.size(); i++) {
+    if ((stem[i] == L'-' || stem[i] == L'_' || stem[i] == L' ') &&
+        std::iswdigit(stem[i + 1])) {
+      return stem.substr(0, i);
+    }
+  }
+  return stem;
+}
+
+}  // namespace
+
+JavaApp JavaAppOf(const std::wstring& command_line) {
+  JavaApp app;
+  std::wstring lower = Lower(command_line);
+  // Minecraft, from any launcher (Mojang's, CurseForge, Prism...) and with
+  // any mod loader (Forge, NeoForge, Fabric, Quilt): its own arguments.
+  for (const wchar_t* mark :
+       {L"net.minecraft.", L"-dminecraft.launcher", L"--accesstoken",
+        L"--assetindex"}) {
+    if (lower.find(mark) != std::wstring::npos) {
+      app.key = "minecraft";
+      app.label = L"Minecraft";
+      return app;
+    }
+  }
+  int count = 0;
+  LPWSTR* args = ::CommandLineToArgvW(command_line.c_str(), &count);
+  if (!args) return app;
+  // The options followed by a value.
+  static const wchar_t* kWithValue[] = {
+      L"-cp", L"-classpath", L"--class-path", L"-p", L"--module-path",
+      L"--upgrade-module-path", L"--add-modules", L"--add-opens",
+      L"--add-exports", L"--add-reads", L"--patch-module",
+      L"--limit-modules"};
+  for (int i = 1; i < count; i++) {
+    std::wstring arg = args[i];
+    if (arg == L"-jar" && i + 1 < count) {
+      std::wstring jar = Stem(args[i + 1]);
+      std::wstring name = WithoutVersion(jar);
+      app.key = IdPart(name);
+      app.label = name;
+      break;
+    }
+    if ((arg == L"-m" || arg == L"--module") && i + 1 < count) {
+      // module/main.Class, or just the module.
+      std::wstring target = args[i + 1];
+      size_t slash = target.find(L'/');
+      std::wstring main =
+          slash == std::wstring::npos ? target : target.substr(slash + 1);
+      size_t dot = main.find_last_of(L'.');
+      app.key = IdPart(main);
+      app.label = dot == std::wstring::npos ? main : main.substr(dot + 1);
+      break;
+    }
+    if (std::find_if(std::begin(kWithValue), std::end(kWithValue),
+                     [&](const wchar_t* o) { return arg == o; }) !=
+        std::end(kWithValue)) {
+      i++;
+      continue;
+    }
+    if (arg.empty() || arg[0] == L'-' || arg[0] == L'@') continue;
+    // The main class: what the program runs.
+    size_t dot = arg.find_last_of(L'.');
+    app.key = IdPart(arg);
+    app.label = dot == std::wstring::npos ? arg : arg.substr(dot + 1);
+    break;
+  }
+  ::LocalFree(args);
+  if (app.key.empty()) app.label.clear();
+  return app;
+}
+
+namespace {
+
+// What is known of processes, by process id, for a short while: a
+// window's process is asked for often.
+struct CachedProcess {
   std::wstring path;
+  std::string id;
+  std::wstring label;
   ULONGLONG at;
 };
-std::map<DWORD, CachedPath>& PathCache() {
-  static std::map<DWORD, CachedPath> cache;
+std::map<DWORD, CachedProcess>& ProcessCache() {
+  static std::map<DWORD, CachedProcess> cache;
   return cache;
 }
 
-std::wstring CachedProcessPath(DWORD pid) {
-  auto& cache = PathCache();
+bool IsJava(const std::string& id) {
+  return id == "java.exe" || id == "javaw.exe";
+}
+
+const CachedProcess& CachedProcessInfo(DWORD pid) {
+  auto& cache = ProcessCache();
   ULONGLONG now = ::GetTickCount64();
   auto it = cache.find(pid);
-  if (it != cache.end() && now - it->second.at < 30000) return it->second.path;
+  if (it != cache.end() && now - it->second.at < 30000) return it->second;
   if (cache.size() > 512) cache.clear();
-  std::wstring path = ProcessPath(pid);
-  cache[pid] = {path, now};
-  return path;
+  CachedProcess info{ProcessPath(pid), std::string(), std::wstring(), now};
+  info.id = AppIdOfPath(info.path);
+  if (IsJava(info.id)) {
+    JavaApp java = JavaAppOf(ProcessCommandLine(pid));
+    if (!java.key.empty()) {
+      info.id = "java/" + java.key;
+      info.label = java.label;
+    }
+  }
+  return cache[pid] = info;
 }
 
 DWORD CurrentSession() {
@@ -367,8 +502,12 @@ WindowApp AppOfWindow(HWND hwnd) {
   WindowApp app;
   if (!hwnd) return app;
   ::GetWindowThreadProcessId(hwnd, &app.pid);
-  app.path = CachedProcessPath(app.pid);
-  app.id = AppIdOfPath(app.path);
+  {
+    const CachedProcess& info = CachedProcessInfo(app.pid);
+    app.path = info.path;
+    app.id = info.id;
+    app.label = info.label;
+  }
   if (app.id == "applicationframehost.exe") {
     // A Store app: its own window is inside the frame, in its process.
     struct Search {
@@ -390,8 +529,10 @@ WindowApp AppOfWindow(HWND hwnd) {
         reinterpret_cast<LPARAM>(&search));
     if (search.found) {
       app.pid = search.found;
-      app.path = CachedProcessPath(app.pid);
-      app.id = AppIdOfPath(app.path);
+      const CachedProcess& info = CachedProcessInfo(app.pid);
+      app.path = info.path;
+      app.id = info.id;
+      app.label = info.label;
     }
   }
   return app;
@@ -564,6 +705,7 @@ std::vector<uint8_t> IconPng(const std::wstring& path, int size) {
 
 std::vector<DWORD> ProcessesOf(const std::string& id) {
   std::vector<DWORD> pids;
+  bool java = id.rfind("java/", 0) == 0;
   HANDLE snapshot = ::CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
   if (snapshot == INVALID_HANDLE_VALUE) return pids;
   DWORD session = CurrentSession();
@@ -571,7 +713,13 @@ std::vector<DWORD> ProcessesOf(const std::string& id) {
   entry.dwSize = sizeof(entry);
   if (::Process32FirstW(snapshot, &entry)) {
     do {
-      if (Utf8(Lower(entry.szExeFile)) != id) continue;
+      std::string exe = Utf8(Lower(entry.szExeFile));
+      // A Java program: among the Java processes, those running it.
+      if (java ? !IsJava(exe) ||
+                     CachedProcessInfo(entry.th32ProcessID).id != id
+               : exe != id) {
+        continue;
+      }
       DWORD their = 0;
       if (::ProcessIdToSessionId(entry.th32ProcessID, &their) &&
           their == session) {

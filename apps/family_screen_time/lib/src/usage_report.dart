@@ -201,6 +201,7 @@ UsageReport _build(
   final sessions = <String, int>{};
   final activities = <String, Map<String, Duration>>{};
   final lastEnd = <String, DateTime>{};
+  final parts = <String, Map<String, List<Interval>>>{};
   final totalByDay = {for (final d in periodDays) d: Duration.zero};
   final totalByHour = List.filled(24, Duration.zero);
 
@@ -213,22 +214,33 @@ UsageReport _build(
       sessions[app] = (sessions[app] ?? 0) + 1;
     }
     if (previous == null || part.end.isAfter(previous)) lastEnd[app] = part.end;
-    totals[app] = (totals[app] ?? Duration.zero) + part.length;
     final activity = s.activity;
     if (activity != null) {
       final a = activities.putIfAbsent(app, () => {});
       a[activity] = (a[activity] ?? Duration.zero) + part.length;
     }
+    final device = together && s.deviceId != awayDevice ? '' : s.deviceId ?? '';
+    parts.putIfAbsent(app, () => {}).putIfAbsent(device, () => []).add(part);
+  }
+
+  // Each app's time: two of its windows at once (a game and its loading
+  // window, say) count once, as in the device's time.
+  for (final MapEntry(key: app, value: devices) in parts.entries) {
     final appDays = byDay.putIfAbsent(app, () => {});
     final appHours = byHour.putIfAbsent(
       app,
       () => List.filled(24, Duration.zero),
     );
-    _byHour(part.start, part.end, (t, d) {
-      final day = dayOf(t);
-      appDays[day] = (appDays[day] ?? Duration.zero) + d;
-      appHours[t.hour] += d;
-    });
+    for (final intervals in devices.values) {
+      for (final i in mergeIntervals(intervals)) {
+        totals[app] = (totals[app] ?? Duration.zero) + i.length;
+        _byHour(i.start, i.end, (t, d) {
+          final day = dayOf(t);
+          appDays[day] = (appDays[day] ?? Duration.zero) + d;
+          appHours[t.hour] += d;
+        });
+      }
+    }
   }
 
   // The device's time: apps on screen together (split screen, floating

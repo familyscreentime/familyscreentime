@@ -38,3 +38,21 @@ target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)
+
+target_sources(${BINARY_NAME} PRIVATE
+  "monitor.cpp"
+  "app_info.cpp"
+  "notice_windows.cpp"
+  "platform_channel.cpp"
+)
+
+target_link_libraries(${BINARY_NAME} PRIVATE
+  Wtsapi32
+  Powrprof
+  Shell32
+  Ole32
+  Mmdevapi
+  Shlwapi
+  Version
+  Windowscodecs
+)

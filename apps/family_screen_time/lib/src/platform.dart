@@ -1,6 +1,10 @@
-/// Access to the Android side (permissions, apps, monitor control).
+/// Access to the system side, Android or Windows (permissions, apps,
+/// monitor control).
 library;
 
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Name and icon (PNG) of an installed app.
@@ -98,21 +102,52 @@ class BiometricTexts {
   };
 }
 
-/// Permissions the monitor relies on, in the order they are asked for.
-const permissionKinds = [
-  'accessibility',
-  'overlay',
-  'notifications',
-  'battery',
-  'usageAccess',
-  'deviceAdmin',
-];
+/// Whether this is the Windows client (a PC), rather than Android; tests
+/// set it to try the Windows client.
+bool onWindows = Platform.isWindows;
+
+/// Permissions the monitor relies on, in the order they are asked for. On
+/// Windows: starting with Windows, running now, and whether the child's
+/// account is a standard one (an administrator could stop the monitor).
+List<String> get permissionKinds => onWindows
+    ? const ['autostartWindows', 'monitorRunning', 'standardAccount']
+    : const [
+        'accessibility',
+        'overlay',
+        'notifications',
+        'battery',
+        'usageAccess',
+        'deviceAdmin',
+      ];
 
 /// Permissions without which limits cannot be enforced.
-const requiredPermissions = {'accessibility', 'overlay', 'notifications'};
+Set<String> get requiredPermissions => onWindows
+    ? const {'autostartWindows', 'monitorRunning'}
+    : const {'accessibility', 'overlay', 'notifications'};
+
+/// A method channel that, on Windows, writes each call and its outcome to
+/// the log: after a crash, the last call without an outcome says where.
+class LoggedMethodChannel extends MethodChannel {
+  const LoggedMethodChannel(super.name);
+
+  @override
+  Future<T?> invokeMethod<T>(String method, [dynamic arguments]) async {
+    if (!onWindows) return super.invokeMethod<T>(method, arguments);
+    final short = name.substring(name.lastIndexOf('/') + 1);
+    debugPrint('→ $short.$method');
+    var outcome = 'failed';
+    try {
+      final result = await super.invokeMethod<T>(method, arguments);
+      outcome = 'ok';
+      return result;
+    } finally {
+      debugPrint('← $short.$method $outcome');
+    }
+  }
+}
 
 class PlatformApi {
-  static const _channel = MethodChannel('org.familyscreentime/platform');
+  static const _channel = LoggedMethodChannel('org.familyscreentime/platform');
 
   const PlatformApi();
 
@@ -265,11 +300,13 @@ class PlatformApi {
   /// The device's maker and model ("Xiaomi Redmi Pad 2"), to name it.
   Future<String> deviceName() async {
     try {
-      return await _channel.invokeMethod<String>('deviceName') ?? 'Android';
+      return await _channel.invokeMethod<String>('deviceName') ?? _system;
     } on Object {
-      return 'Android';
+      return _system;
     }
   }
+
+  static String get _system => onWindows ? 'PC' : 'Android';
 
   Future<void> reloadMonitor() => _channel.invokeMethod('reloadMonitor');
 

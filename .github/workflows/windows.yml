@@ -1,0 +1,109 @@
+name: Windows client
+
+on:
+  push:
+    paths:
+      - 'apps/family_screen_time/**'
+      - 'packages/screentime_engine/**'
+      - 'packages/screentime_sync/**'
+      - 'installer/windows/**'
+      - '.github/workflows/windows.yml'
+  pull_request:
+    paths:
+      - 'apps/family_screen_time/**'
+      - 'packages/screentime_engine/**'
+      - 'packages/screentime_sync/**'
+      - 'installer/windows/**'
+      - '.github/workflows/windows.yml'
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/family_screen_time
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          # 3.50 deprecates package:flutter/material.dart (material_ui):
+          # kept on the version the app is tested with until it moves.
+          flutter-version: 3.47.7
+      - run: flutter pub get
+      - run: flutter analyze
+      # The C++ compiler's errors, as annotations, when the build fails.
+      - name: Build
+        shell: pwsh
+        run: |
+          flutter build windows --release --split-debug-info=build/symbols 2>&1 | Tee-Object -FilePath build.log
+          if ($LASTEXITCODE -ne 0) {
+            Select-String -Path build.log -Pattern ': (fatal )?error ' |
+              Select-Object -First 40 |
+              ForEach-Object { Write-Output "::error::$($_.Line.Trim())" }
+            exit 1
+          }
+      # The version as in pubspec.yaml (0.32.0+64), and without the build
+      # number (0.32.0) for the installer.
+      - name: Version
+        id: version
+        shell: pwsh
+        run: |
+          $full = (Select-String -Path pubspec.yaml -Pattern '^version: (\S+)').Matches[0].Groups[1].Value
+          "full=$full" >> $env:GITHUB_OUTPUT
+          "app=$($full -replace '\+.*$', '')" >> $env:GITHUB_OUTPUT
+      - name: Installer
+        shell: pwsh
+        run: |
+          # The Visual C++ runtime goes next to the app.
+          $release = 'build\windows\x64\runner\Release'
+          foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
+            Copy-Item "$env:SystemRoot\System32\$dll" $release
+          }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc "/DAppVersion=${{ steps.version.outputs.app }}" "/DProductVersion=${{ steps.version.outputs.full }}" ..\..\installer\windows\FamilyScreenTime.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      # Unsigned, for testing.
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-installer
+          path: installer/windows/Output/*.exe
+      # What sign.ps1 needs to sign a release on the project lead's PC
+      # (the certificate is on SimplySign, out of reach of the CI): the app,
+      # the installer's script and files, and the version.
+      - name: Version for signing
+        shell: pwsh
+        run: Set-Content ..\..\installer\windows\version.txt "${{ steps.version.outputs.full }}"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-package
+          path: |
+            apps/family_screen_time/build/windows/x64/runner/Release/
+            apps/family_screen_time/windows/runner/resources/app_icon.ico
+            LICENSE
+            installer/windows/FamilyScreenTime.iss
+            installer/windows/info-*.txt
+            installer/windows/sign.ps1
+            installer/windows/version.txt
+      # The compiled Dart code, to find where a crash happened (see the
+      # address in %LOCALAPPDATA%\FamilyScreenTime\logs).
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-dart-aot
+          path: |
+            apps/family_screen_time/build/windows/x64/runner/Release/data/app.so
+            apps/family_screen_time/build/symbols/
+
+      # sign.ps1 tried end to end, with a throwaway self-signed certificate
+      # trusted on this runner only (after the package is uploaded unsigned).
+      - name: Try the signing script
+        shell: pwsh
+        run: |
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Family Screen Time CI test' -CertStoreLocation Cert:\CurrentUser\My
+          $file = Join-Path $env:RUNNER_TEMP 'test.cer'
+          Export-Certificate -Cert $cert -FilePath $file | Out-Null
+          Import-Certificate -FilePath $file -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+          Import-Certificate -FilePath $file -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
+          ..\..\installer\windows\sign.ps1 -Serial $cert.SerialNumber
+          if ($LASTEXITCODE -ne 0) { exit 1 }

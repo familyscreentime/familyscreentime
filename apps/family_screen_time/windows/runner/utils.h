@@ -8,6 +8,11 @@
 // it for both the runner and the Flutter library.
 void CreateAndAttachConsole();
 
+// Starts %LOCALAPPDATA%\FamilyScreenTime\logs\<name>.log, where Dart writes
+// too (see lib/src/log.dart), and writes the exception there and a
+// minidump (<name>.dmp) should the process crash.
+void StartLog(const wchar_t* name);
+
 // Takes a null-terminated wchar_t* encoded in UTF-16 and returns a std::string
 // encoded in UTF-8. Returns an empty std::string on failure.
 std::string Utf8FromUtf16(const wchar_t* utf16_string);

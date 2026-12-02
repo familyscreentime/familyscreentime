@@ -618,7 +618,7 @@ class AppUsageScreen extends StatelessWidget {
       ];
       final badges = appBadges(c, app);
       final name = c.appName(app.appId, androidLabel: info?.label);
-      final androidName = info?.label ?? app.appId;
+      final originalName = info?.label ?? app.appId;
       // Time the parent entered: no app to rename, group or limit.
       final away = isAwayApp(app.appId);
       return Scaffold(
@@ -648,9 +648,9 @@ class AppUsageScreen extends StatelessWidget {
                         s.duration(app.total),
                         style: theme.textTheme.headlineSmall,
                       ),
-                      if (!away && name != androidName)
+                      if (!away && name != originalName)
                         Text(
-                          s.t('androidName', {'name': androidName}),
+                          s.t('originalName', {'name': originalName}),
                           style: theme.textTheme.bodySmall,
                         ),
                       if (away)

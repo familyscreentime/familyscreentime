@@ -141,7 +141,6 @@ const _texts = <String, Map<String, String>>{
     'welcomeText@windows': 'Ce compte Windows va être configuré pour un enfant. Le parent choisit un code ; l\'appli suit ensuite le temps passé devant l\'écran.',
     'permissionsText@windows': 'Vérifiez chaque élément. Pour un enfant qui a plusieurs comptes ou plusieurs PC, configurez chacun d\'eux.',
     'blockHome@windows': 'Retour au bureau',
-    'androidName@windows': 'Nom Windows : {name}',
     'overlayHint@windows':
         'Affiché par-dessus les applis limitées. Il se déplace à la souris.',
     'outOfTimeAppsHint@windows':
@@ -278,7 +277,7 @@ const _texts = <String, Map<String, String>>{
     "renameApp": "Renommer l'appli",
     "appNameLabel": "Nom affiché",
     "resetName": "Nom d'origine",
-    "androidName": "Nom Android : {name}",
+    "originalName": "Nom d'origine : {name}",
     "scheduleIntro": "Plages autorisées pour chaque jour. Un jour sans plage est bloqué toute la journée.",
     "dayBlocked": "Bloqué toute la journée",
     "copyDay": "Copier vers…",
@@ -884,7 +883,6 @@ const _texts = <String, Map<String, String>>{
     'welcomeText@windows': 'Dit Windows-account wordt ingesteld voor een kind. De ouder kiest een code; daarna volgt de app de schermtijd.',
     'permissionsText@windows': 'Controleer elk onderdeel. Heeft een kind meerdere accounts of pc\'s, stel ze dan elk in.',
     'blockHome@windows': 'Naar het bureaublad',
-    'androidName@windows': 'Windows-naam: {name}',
     'overlayHint@windows':
         'Getoond boven de beperkte apps. Te verplaatsen met de muis.',
     'outOfTimeAppsHint@windows':
@@ -1021,7 +1019,7 @@ const _texts = <String, Map<String, String>>{
     "renameApp": "App hernoemen",
     "appNameLabel": "Getoonde naam",
     "resetName": "Oorspronkelijke naam",
-    "androidName": "Android-naam: {name}",
+    "originalName": "Oorspronkelijke naam: {name}",
     "scheduleIntro": "Toegestane tijdvakken per dag. Een dag zonder tijdvak is de hele dag geblokkeerd.",
     "dayBlocked": "Hele dag geblokkeerd",
     "copyDay": "Kopiëren naar…",
@@ -1624,7 +1622,6 @@ const _texts = <String, Map<String, String>>{
     'welcomeText@windows': 'This Windows account is about to be set up for a child. The parent chooses a code; the app then tracks screen time.',
     'permissionsText@windows': 'Check each item. For a child with several accounts or PCs, set up each of them.',
     'blockHome@windows': 'Go to the desktop',
-    'androidName@windows': 'Windows name: {name}',
     'overlayHint@windows':
         'Shown over the limited apps. Drag it with the mouse.',
     'outOfTimeAppsHint@windows': 'The settings and the desktop stay open.',
@@ -1758,7 +1755,7 @@ const _texts = <String, Map<String, String>>{
     "renameApp": "Rename the app",
     "appNameLabel": "Displayed name",
     "resetName": "Original name",
-    "androidName": "Android name: {name}",
+    "originalName": "Original name: {name}",
     "scheduleIntro": "Allowed time ranges for each day. A day without any range is blocked all day.",
     "dayBlocked": "Blocked all day",
     "copyDay": "Copy to…",

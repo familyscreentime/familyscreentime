@@ -29,7 +29,7 @@ and signs it with its uninstaller (see the script for what it needs).
 | `packages/screentime_engine` | Rule engine in pure Dart, shared by every client | Phase 1 complete |
 | `packages/screentime_sync` | Synchronisation in pure Dart: signed event log, merge, keys, encrypted sessions, pairing, relay client; each child's devices receive only that child's data | Local network, pairing, a parent's phone, the relay server, per-child data |
 | `server` | Relay server in PHP 8.2 (MySQL, MariaDB or SQLite): stores the events end-to-end encrypted, by invitation; see `server/README.md` (API 2 since app 0.25) | In testing; also downloadable from the site |
-| `apps/family_screen_time` | Flutter app: the Android and Windows clients, from the same code (the Windows parts in `windows/runner`) | Android: on Google Play (early access). Windows: in testing |
+| `apps/family_screen_time` | Flutter app: the Android and Windows clients, from the same code (the Windows parts in `windows/runner`) | In testing: Android on Google Play in closed testing; both in the GitHub releases (APK, signed Windows installer since 0.32.3) |
 | `site` | familyscreentime.org: home page and privacy policy (FR, NL, EN), static files and the server's zip; `build_site.py` regenerates the pages | Ready to upload |
 | `installer/windows` | Windows installer (Inno Setup) and its signing script | In testing |
 | `store` | Google Play: store listing, Play Console answers and declarations (English and French console), icon and feature graphic | Ready for internal testing |

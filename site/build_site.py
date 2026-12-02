@@ -1,8 +1,9 @@
 import html, os
-DATE = {'fr': '27 novembre 2026', 'nl': '27 november 2026', 'en': '27 November 2026'}
+DATE = {'fr': '2 décembre 2026', 'nl': '2 december 2026', 'en': '2 December 2026'}
 SERVER_ZIP = 'familyscreentime-server.zip'
 CONTACT = 'contact@familyscreentime.org'
 REPO = 'https://github.com/familyscreentime/familyscreentime'
+RELEASES = REPO + '/releases/latest'
 PAGES = {
   'home': {'fr': 'index.html', 'nl': 'nl.html', 'en': 'en.html'},
   'privacy': {'fr': 'confidentialite.html', 'nl': 'privacybeleid.html', 'en': 'privacy.html'},
@@ -47,7 +48,7 @@ HOME = {
 'fr': ('Family Screen Time — le temps d\'écran en famille', 'Gestion du temps d\'écran pour les familles : limites, horaires, pauses, sans compte ni serveur obligatoire.', '''
 <div class="hero"><img src="icon.png" alt=""><div>
 <h1>Le temps d'écran, réglé en famille</h1>
-<p class="muted">Pour Android aujourd'hui, Windows ensuite. Sans compte, sans publicité, et tout reste chez vous.</p>
+<p class="muted">Pour Android et Windows. Sans compte, sans publicité, et tout reste chez vous.</p>
 </div></div>
 <ul class="features">
 <li>Temps par jour et par semaine, pour le temps total, un groupe d'applis (jeux, vidéo…) ou une appli.</li>
@@ -64,10 +65,9 @@ HOME = {
 <h2>Le serveur relais</h2>
 <p>Facultatif, pour que les appareils reliés se synchronisent aussi hors de la maison. Un hébergement web ordinaire suffit (PHP 8.2 et MySQL, MariaDB ou SQLite), sans accès SSH. Il ne peut pas lire ce qu'il transmet. Un même serveur peut accueillir d'autres familles, sur invitation.</p>
 <p><a class="button" href="'''+SERVER_ZIP+'''">Télécharger le serveur (zip)</a> · <a href="'''+REPO+'''/blob/main/server/INSTALL.fr.md">Guide d'installation</a></p>
-<h2>À venir</h2>
-<ul class="features">
-<li>Une version Windows.</li>
-</ul>
+<h2>Installer</h2>
+<p><a class="button" href="'''+RELEASES+'''">Télécharger la dernière version</a></p>
+<p>Pour Android, le fichier APK s'installe directement, en autorisant le navigateur à installer des applis ; l'appli arrivera sur Google Play après sa phase de test. Pour Windows 10 et 11, l'installateur, signé, demande les droits d'administrateur : il installe l'appli pour tous les comptes du PC. Le compte de l'enfant doit être un compte standard, sans quoi il pourrait arrêter le suivi.</p>
 <p class="muted">Relier des appareils reste facultatif. Sans cela, rien ne quitte l'appareil ; avec, les données ne vont que sur vos appareils et, si vous en installez un, sur votre serveur, chiffrées.</p>
 <p>Conçue et testée par Olivier Berten, l'application est écrite par Claude, une IA d'Anthropic. C'est un logiciel libre (licence MIT) : <a href="'''+REPO+'''">son code source est sur GitHub</a>. Elle est en phase de test.</p>
 <p><a href="confidentialite.html">Règles de confidentialité</a></p>
@@ -75,7 +75,7 @@ HOME = {
 'nl': ('Family Screen Time — schermtijd in het gezin', 'Schermtijdbeheer voor gezinnen: limieten, tijden, pauzes, zonder verplicht account of server.', '''
 <div class="hero"><img src="icon.png" alt=""><div>
 <h1>Schermtijd, samen geregeld</h1>
-<p class="muted">Vandaag voor Android, daarna Windows. Zonder account, zonder reclame, en alles blijft bij u thuis.</p>
+<p class="muted">Voor Android en Windows. Zonder account, zonder reclame, en alles blijft bij u thuis.</p>
 </div></div>
 <ul class="features">
 <li>Tijd per dag en per week, voor de totale schermtijd, een groep apps (spellen, video…) of één app.</li>
@@ -92,10 +92,9 @@ HOME = {
 <h2>De relayserver</h2>
 <p>Optioneel, zodat gekoppelde toestellen ook buitenshuis synchroniseren. Gewone webhosting volstaat (PHP 8.2 en MySQL, MariaDB of SQLite), zonder SSH. Hij kan niet lezen wat hij doorgeeft. Eén server kan ook andere gezinnen ontvangen, op uitnodiging.</p>
 <p><a class="button" href="'''+SERVER_ZIP+'''">De server downloaden (zip)</a> · <a href="'''+REPO+'''/blob/main/server/README.md">Installatiegids (Engels)</a></p>
-<h2>Binnenkort</h2>
-<ul class="features">
-<li>Een Windows-versie.</li>
-</ul>
+<h2>Installeren</h2>
+<p><a class="button" href="'''+RELEASES+'''">De nieuwste versie downloaden</a></p>
+<p>Voor Android installeert u het APK-bestand rechtstreeks, door de browser toe te staan apps te installeren; de app komt op Google Play na de testfase. Voor Windows 10 en 11 vraagt het ondertekende installatieprogramma beheerdersrechten: het installeert de app voor alle accounts van de pc. Het account van het kind moet een standaardaccount zijn, anders zou het de opvolging kunnen stoppen.</p>
 <p class="muted">Toestellen koppelen blijft optioneel. Zonder koppeling verlaat niets het toestel; met koppeling gaan de gegevens alleen naar uw eigen toestellen en, als u er een installeert, naar uw eigen server, versleuteld.</p>
 <p>De app is ontworpen en getest door Olivier Berten en geschreven door Claude, een AI van Anthropic. Het is vrije software (MIT-licentie): <a href="'''+REPO+'''">de broncode staat op GitHub</a>. Ze is in testfase.</p>
 <p><a href="privacybeleid.html">Privacybeleid</a></p>
@@ -103,7 +102,7 @@ HOME = {
 'en': ('Family Screen Time — screen time, as a family', 'Screen time management for families: limits, hours, breaks, with no account or server required.', '''
 <div class="hero"><img src="icon.png" alt=""><div>
 <h1>Screen time, sorted out as a family</h1>
-<p class="muted">For Android today, Windows next. No account, no ads, and everything stays at home.</p>
+<p class="muted">For Android and Windows. No account, no ads, and everything stays at home.</p>
 </div></div>
 <ul class="features">
 <li>Time per day and per week, for total screen time, a group of apps (games, video…) or a single app.</li>
@@ -120,10 +119,9 @@ HOME = {
 <h2>The relay server</h2>
 <p>Optional, so that linked devices also sync away from home. Ordinary web hosting is enough (PHP 8.2 and MySQL, MariaDB or SQLite), with no SSH. It cannot read what it passes on. One server can host other families too, by invitation.</p>
 <p><a class="button" href="'''+SERVER_ZIP+'''">Download the server (zip)</a> · <a href="'''+REPO+'''/blob/main/server/README.md">Installation guide</a></p>
-<h2>Coming next</h2>
-<ul class="features">
-<li>A Windows version.</li>
-</ul>
+<h2>Install</h2>
+<p><a class="button" href="'''+RELEASES+'''">Download the latest version</a></p>
+<p>For Android, the APK file installs directly, once the browser is allowed to install apps; the app will come to Google Play after its testing phase. For Windows 10 and 11, the signed installer asks for administrator rights: it installs the app for every account of the PC. The child's account must be a standard one, or the child could stop the monitoring.</p>
 <p class="muted">Linking devices stays optional. Without it, nothing leaves the device; with it, the data only goes to your own devices and, if you install one, to your own server, encrypted.</p>
 <p>Designed and tested by Olivier Berten, the app is written by Claude, an AI by Anthropic. It is free software (MIT licence): <a href="'''+REPO+'''">its source code is on GitHub</a>. It is in testing.</p>
 <p><a href="privacy.html">Privacy policy</a></p>
@@ -133,7 +131,7 @@ HOME = {
 PRIV = {
 'fr': ('Règles de confidentialité — Family Screen Time', '''
 <h1>Règles de confidentialité</h1>
-<p class="muted">Application Android Family Screen Time (org.familyscreentime). Dernière mise à jour : {date}.</p>
+<p class="muted">Application Family Screen Time, pour Android (org.familyscreentime) et Windows. Dernière mise à jour : {date}.</p>
 <div class="card"><p><strong>En bref :</strong> Family Screen Time ne collecte aucune donnée. Tout ce que l'application enregistre reste sur l'appareil où elle est installée. Rien n'est envoyé à l'éditeur ni à des tiers : pas de compte, pas de publicité, pas de statistiques d'audience, pas de service tiers. Si le parent relie plusieurs appareils, ils échangent ces données entre eux, chiffrées de bout en bout : directement sur le Wi-Fi de la maison, ou par un serveur relais que la famille héberge elle-même et qui ne peut pas les lire.</p></div>
 
 <h2>Qui sommes-nous ?</h2>
@@ -177,6 +175,16 @@ PRIV = {
 <li><b>Démarrage, service au premier plan, exclusion de l'optimisation de batterie</b> : garder le suivi actif.</li>
 </ul>
 
+<h2>Sur Windows</h2>
+<p>La version Windows fonctionne de la même façon, avec ces différences :</p>
+<ul>
+<li>Pour savoir quelle appli est à l'écran, elle lit le programme de la fenêtre au premier plan. Pour un programme Java (Minecraft, par exemple), elle lit aussi sa ligne de commande, pour savoir ce qu'il lance ; elle n'en garde que ce nom.</li>
+<li>Elle note, dans un dossier du compte (%LOCALAPPDATA%\\FamilyScreenTime), le chemin et le nom des programmes vus à l'écran, pour les montrer au parent avec leur icône. Le journal de diagnostic y est aussi (sous-dossier logs), limité à environ 1 Mo par processus ; il ne quitte le PC que si quelqu'un l'envoie lui-même.</li>
+<li>Un export est enregistré dans le dossier Téléchargements, d'où le parent l'envoie où il veut.</li>
+<li>L'installateur, qui demande les droits d'administrateur, installe l'appli pour tous les comptes du PC, lance le suivi à chaque ouverture de session (il s'arrête aussitôt dans un compte qui n'est pas celui d'un enfant), et autorise l'appli dans le pare-feu de Windows pour que les appareils de la famille se trouvent sur le réseau local.</li>
+<li>Désinstaller l'appli laisse les données de chaque compte : pour tout effacer, supprimez aussi les dossiers FamilyScreenTime de %APPDATA% et %LOCALAPPDATA% dans chaque compte.</li>
+</ul>
+
 <h2>Partage</h2>
 <p>Aucune donnée n'est partagée avec l'éditeur ni avec des tiers, vendue ni transmise, en dehors des appareils que le parent a reliés, du serveur relais qu'il a choisi (qui ne peut pas les lire) et des exports qu'il envoie lui-même. L'application ne contient aucun outil de suivi.</p>
 
@@ -191,7 +199,7 @@ PRIV = {
 '''),
 'nl': ('Privacybeleid — Family Screen Time', '''
 <h1>Privacybeleid</h1>
-<p class="muted">Android-app Family Screen Time (org.familyscreentime). Laatst bijgewerkt: {date}.</p>
+<p class="muted">App Family Screen Time, voor Android (org.familyscreentime) en Windows. Laatst bijgewerkt: {date}.</p>
 <div class="card"><p><strong>Kort:</strong> Family Screen Time verzamelt geen gegevens. Alles wat de app bijhoudt, blijft op het toestel waarop ze geïnstalleerd is. Er wordt niets naar de uitgever of naar derden gestuurd: geen account, geen reclame, geen bezoekersstatistieken, geen diensten van derden. Als de ouder meerdere toestellen koppelt, wisselen die deze gegevens onderling uit, end-to-end versleuteld: rechtstreeks via de wifi thuis, of via een relayserver die het gezin zelf host en die ze niet kan lezen.</p></div>
 
 <h2>Wie zijn we?</h2>
@@ -235,6 +243,16 @@ PRIV = {
 <li><b>Opstarten, voorgronddienst, uitzondering op batterijoptimalisatie</b>: de opvolging actief houden.</li>
 </ul>
 
+<h2>Op Windows</h2>
+<p>De Windows-versie werkt op dezelfde manier, met deze verschillen:</p>
+<ul>
+<li>Om te weten welke app op het scherm staat, leest ze het programma van het venster op de voorgrond. Van een Java-programma (Minecraft bijvoorbeeld) leest ze ook de opdrachtregel, om te weten wat het start; ze bewaart daarvan alleen die naam.</li>
+<li>Ze noteert, in een map van het account (%LOCALAPPDATA%\\FamilyScreenTime), het pad en de naam van de programma's die op het scherm verschenen, om ze met hun pictogram aan de ouder te tonen. Het diagnoselogboek staat daar ook (submap logs), beperkt tot ongeveer 1 MB per proces; het verlaat de pc alleen als iemand het zelf verstuurt.</li>
+<li>Een export wordt in de map Downloads bewaard, van waaruit de ouder het verstuurt waarheen hij wil.</li>
+<li>Het installatieprogramma vraagt beheerdersrechten, installeert de app voor alle accounts van de pc, start de opvolging bij elke aanmelding (in een account dat niet van een kind is, stopt ze meteen) en laat de app toe in de Windows-firewall, zodat de toestellen van het gezin elkaar op het lokale netwerk vinden.</li>
+<li>Bij het verwijderen van de app blijven de gegevens van elk account staan: om alles te wissen, verwijdert u ook de mappen FamilyScreenTime in %APPDATA% en %LOCALAPPDATA% van elk account.</li>
+</ul>
+
 <h2>Delen</h2>
 <p>Er worden geen gegevens gedeeld met de uitgever of met derden, verkocht of doorgegeven, behalve tussen de toestellen die de ouder heeft gekoppeld, met de relayserver die hij koos (die ze niet kan lezen) en via exports die hij zelf verstuurt. De app bevat geen volgsoftware.</p>
 
@@ -249,7 +267,7 @@ PRIV = {
 '''),
 'en': ('Privacy policy — Family Screen Time', '''
 <h1>Privacy policy</h1>
-<p class="muted">Family Screen Time Android app (org.familyscreentime). Last updated: {date}.</p>
+<p class="muted">Family Screen Time app, for Android (org.familyscreentime) and Windows. Last updated: {date}.</p>
 <div class="card"><p><strong>In short:</strong> Family Screen Time collects no data. Everything the app records stays on the device it is installed on. Nothing is sent to the publisher or to third parties: no account, no ads, no analytics, no third-party services. If the parent links several devices, they exchange this data with each other, end-to-end encrypted: directly over the home Wi-Fi, or through a relay server the family hosts itself, which cannot read it.</p></div>
 
 <h2>Who we are</h2>
@@ -291,6 +309,16 @@ PRIV = {
 <li><b>Network</b> (internet, network state, Wi-Fi multicast): find the linked devices on the home network and exchange with them, and with the relay server if the parent set one up.</li>
 <li><b>Device administrator</b> (optional): preventing uninstallation without the parent. No other administration policy is used.</li>
 <li><b>Start at boot, foreground service, exemption from battery optimisation</b>: keeping monitoring running.</li>
+</ul>
+
+<h2>On Windows</h2>
+<p>The Windows version works the same way, with these differences:</p>
+<ul>
+<li>To know which app is on screen, it reads the program of the window in front. For a Java program (Minecraft, say), it also reads its command line, to know what it runs; it keeps only that name.</li>
+<li>It notes, in a folder of the account (%LOCALAPPDATA%\\FamilyScreenTime), the path and name of the programs seen on screen, to show them to the parent with their icon. The diagnostic log is there too (logs subfolder), limited to about 1 MB per process; it leaves the PC only if someone sends it themselves.</li>
+<li>An export is saved in the Downloads folder, from where the parent sends it wherever they like.</li>
+<li>The installer asks for administrator rights, installs the app for every account of the PC, starts the monitoring at each sign-in (it stops at once in an account that is not a child's), and allows the app through the Windows firewall, so that the family's devices find each other on the local network.</li>
+<li>Uninstalling the app leaves each account's data: to erase everything, also delete the FamilyScreenTime folders in %APPDATA% and %LOCALAPPDATA% of each account.</li>
 </ul>
 
 <h2>Sharing</h2>

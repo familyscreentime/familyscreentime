@@ -18,7 +18,7 @@
 <main class="wrap">
 
 <h1>Règles de confidentialité</h1>
-<p class="muted">Application Android Family Screen Time (org.familyscreentime). Dernière mise à jour : 27 novembre 2026.</p>
+<p class="muted">Application Family Screen Time, pour Android (org.familyscreentime) et Windows. Dernière mise à jour : 2 décembre 2026.</p>
 <div class="card"><p><strong>En bref :</strong> Family Screen Time ne collecte aucune donnée. Tout ce que l'application enregistre reste sur l'appareil où elle est installée. Rien n'est envoyé à l'éditeur ni à des tiers : pas de compte, pas de publicité, pas de statistiques d'audience, pas de service tiers. Si le parent relie plusieurs appareils, ils échangent ces données entre eux, chiffrées de bout en bout : directement sur le Wi-Fi de la maison, ou par un serveur relais que la famille héberge elle-même et qui ne peut pas les lire.</p></div>
 
 <h2>Qui sommes-nous ?</h2>
@@ -60,6 +60,16 @@
 <li><b>Réseau</b> (Internet, état du réseau, multidiffusion Wi-Fi) : trouver les appareils reliés sur le réseau de la maison et échanger avec eux, et avec le serveur relais si le parent en a configuré un.</li>
 <li><b>Administrateur de l'appareil</b> (facultatif) : empêcher la désinstallation sans le parent. Aucune autre règle d'administration n'est utilisée.</li>
 <li><b>Démarrage, service au premier plan, exclusion de l'optimisation de batterie</b> : garder le suivi actif.</li>
+</ul>
+
+<h2>Sur Windows</h2>
+<p>La version Windows fonctionne de la même façon, avec ces différences :</p>
+<ul>
+<li>Pour savoir quelle appli est à l'écran, elle lit le programme de la fenêtre au premier plan. Pour un programme Java (Minecraft, par exemple), elle lit aussi sa ligne de commande, pour savoir ce qu'il lance ; elle n'en garde que ce nom.</li>
+<li>Elle note, dans un dossier du compte (%LOCALAPPDATA%\FamilyScreenTime), le chemin et le nom des programmes vus à l'écran, pour les montrer au parent avec leur icône. Le journal de diagnostic y est aussi (sous-dossier logs), limité à environ 1 Mo par processus ; il ne quitte le PC que si quelqu'un l'envoie lui-même.</li>
+<li>Un export est enregistré dans le dossier Téléchargements, d'où le parent l'envoie où il veut.</li>
+<li>L'installateur, qui demande les droits d'administrateur, installe l'appli pour tous les comptes du PC, lance le suivi à chaque ouverture de session (il s'arrête aussitôt dans un compte qui n'est pas celui d'un enfant), et autorise l'appli dans le pare-feu de Windows pour que les appareils de la famille se trouvent sur le réseau local.</li>
+<li>Désinstaller l'appli laisse les données de chaque compte : pour tout effacer, supprimez aussi les dossiers FamilyScreenTime de %APPDATA% et %LOCALAPPDATA% dans chaque compte.</li>
 </ul>
 
 <h2>Partage</h2>

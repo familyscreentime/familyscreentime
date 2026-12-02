@@ -18,7 +18,7 @@
 <main class="wrap">
 
 <h1>Privacy policy</h1>
-<p class="muted">Family Screen Time Android app (org.familyscreentime). Last updated: 27 November 2026.</p>
+<p class="muted">Family Screen Time app, for Android (org.familyscreentime) and Windows. Last updated: 2 December 2026.</p>
 <div class="card"><p><strong>In short:</strong> Family Screen Time collects no data. Everything the app records stays on the device it is installed on. Nothing is sent to the publisher or to third parties: no account, no ads, no analytics, no third-party services. If the parent links several devices, they exchange this data with each other, end-to-end encrypted: directly over the home Wi-Fi, or through a relay server the family hosts itself, which cannot read it.</p></div>
 
 <h2>Who we are</h2>
@@ -60,6 +60,16 @@
 <li><b>Network</b> (internet, network state, Wi-Fi multicast): find the linked devices on the home network and exchange with them, and with the relay server if the parent set one up.</li>
 <li><b>Device administrator</b> (optional): preventing uninstallation without the parent. No other administration policy is used.</li>
 <li><b>Start at boot, foreground service, exemption from battery optimisation</b>: keeping monitoring running.</li>
+</ul>
+
+<h2>On Windows</h2>
+<p>The Windows version works the same way, with these differences:</p>
+<ul>
+<li>To know which app is on screen, it reads the program of the window in front. For a Java program (Minecraft, say), it also reads its command line, to know what it runs; it keeps only that name.</li>
+<li>It notes, in a folder of the account (%LOCALAPPDATA%\FamilyScreenTime), the path and name of the programs seen on screen, to show them to the parent with their icon. The diagnostic log is there too (logs subfolder), limited to about 1 MB per process; it leaves the PC only if someone sends it themselves.</li>
+<li>An export is saved in the Downloads folder, from where the parent sends it wherever they like.</li>
+<li>The installer asks for administrator rights, installs the app for every account of the PC, starts the monitoring at each sign-in (it stops at once in an account that is not a child's), and allows the app through the Windows firewall, so that the family's devices find each other on the local network.</li>
+<li>Uninstalling the app leaves each account's data: to erase everything, also delete the FamilyScreenTime folders in %APPDATA% and %LOCALAPPDATA% of each account.</li>
 </ul>
 
 <h2>Sharing</h2>

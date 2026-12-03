@@ -505,7 +505,7 @@ namespace {
 // for a Store app's frame), or an empty string.
 std::wstring WindowAppUserModelId(HWND hwnd) {
   // PKEY_AppUserModel_ID.
-  static const PROPERTYKEY kAppUserModelId = {
+  static const PROPERTYKEY kAppUserModelIdKey = {
       {0x9F4C2855, 0x9F79, 0x4B39, {0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5,
                                     0xF3}},
       5};
@@ -516,7 +516,7 @@ std::wstring WindowAppUserModelId(HWND hwnd) {
   std::wstring id;
   PROPVARIANT value;
   ::PropVariantInit(&value);
-  if (SUCCEEDED(store->GetValue(kAppUserModelId, &value)) &&
+  if (SUCCEEDED(store->GetValue(kAppUserModelIdKey, &value)) &&
       value.vt == VT_LPWSTR && value.pwszVal) {
     id = value.pwszVal;
   }

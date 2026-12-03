@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <winternl.h>
 #include <appmodel.h>
+#include <propsys.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <shlwapi.h>
@@ -498,6 +499,68 @@ std::wstring ProcessPath(DWORD pid) {
   return path;
 }
 
+namespace {
+
+// The AppUserModelID of [hwnd] ("Microsoft.MinecraftUWP_8wekyb3d8bbwe!App"
+// for a Store app's frame), or an empty string.
+std::wstring WindowAppUserModelId(HWND hwnd) {
+  // PKEY_AppUserModel_ID.
+  static const PROPERTYKEY kAppUserModelId = {
+      {0x9F4C2855, 0x9F79, 0x4B39, {0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5,
+                                    0xF3}},
+      5};
+  IPropertyStore* store = nullptr;
+  if (FAILED(::SHGetPropertyStoreForWindow(hwnd, IID_PPV_ARGS(&store)))) {
+    return std::wstring();
+  }
+  std::wstring id;
+  PROPVARIANT value;
+  ::PropVariantInit(&value);
+  if (SUCCEEDED(store->GetValue(kAppUserModelId, &value)) &&
+      value.vt == VT_LPWSTR && value.pwszVal) {
+    id = value.pwszVal;
+  }
+  ::PropVariantClear(&value);
+  store->Release();
+  return id;
+}
+
+// The process of this session running the Store app [aumid], or 0.
+DWORD ProcessOfAppUserModelId(const std::wstring& aumid, DWORD frame) {
+  if (aumid.empty()) return 0;
+  DWORD session = CurrentSession();
+  HANDLE snapshot = ::CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if (snapshot == INVALID_HANDLE_VALUE) return 0;
+  PROCESSENTRY32W entry = {sizeof(entry)};
+  DWORD found = 0;
+  if (::Process32FirstW(snapshot, &entry)) {
+    do {
+      DWORD pid = entry.th32ProcessID;
+      DWORD in = 0;
+      if (pid == frame || !::ProcessIdToSessionId(pid, &in) || in != session) {
+        continue;
+      }
+      HANDLE process =
+          ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+      if (!process) continue;
+      wchar_t id[APPLICATION_USER_MODEL_ID_MAX_LENGTH];
+      UINT32 length = APPLICATION_USER_MODEL_ID_MAX_LENGTH;
+      bool match = ::GetApplicationUserModelId(process, &length, id) ==
+                       ERROR_SUCCESS &&
+                   _wcsicmp(id, aumid.c_str()) == 0;
+      ::CloseHandle(process);
+      if (match) {
+        found = pid;
+        break;
+      }
+    } while (::Process32NextW(snapshot, &entry));
+  }
+  ::CloseHandle(snapshot);
+  return found;
+}
+
+}  // namespace
+
 WindowApp AppOfWindow(HWND hwnd) {
   WindowApp app;
   if (!hwnd) return app;
@@ -527,6 +590,12 @@ WindowApp AppOfWindow(HWND hwnd) {
           return TRUE;
         },
         reinterpret_cast<LPARAM>(&search));
+    // Not inside yet (the app starting, or coming back from the taskbar):
+    // the process running the app the frame is for.
+    if (!search.found) {
+      search.found =
+          ProcessOfAppUserModelId(WindowAppUserModelId(hwnd), search.frame);
+    }
     if (search.found) {
       app.pid = search.found;
       const CachedProcess& info = CachedProcessInfo(app.pid);

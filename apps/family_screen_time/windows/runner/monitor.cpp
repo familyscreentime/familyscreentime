@@ -42,6 +42,11 @@ UINT g_taskbar_created = 0;
 UINT_PTR g_parent_timer = 0;
 
 std::string g_last_foreground;
+// A Store app's frame in front before its app could be told: asked again
+// each second, a few times (kFrameTimer).
+constexpr UINT_PTR kFrameTimer = 9998;
+HWND g_frame_window = nullptr;
+int g_frame_tries = 0;
 bool g_screen_on = true;
 bool g_session_locked = false;
 bool g_parent_mode = false;
@@ -165,6 +170,24 @@ int64_t Int64Field(const EncodableMap* m, const char* key, int64_t def = 0) {
     return def;
 }
 
+// Whether this session is the one in front: a session left open when
+// another account signs in (switch user) keeps running, unseen, and its
+// screen events still come (the display turning on for the other account).
+bool SessionConnected() {
+    WTS_CONNECTSTATE_CLASS* state = nullptr;
+    DWORD size = 0;
+    if (!::WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE,
+                                       WTS_CURRENT_SESSION, WTSConnectState,
+                                       reinterpret_cast<LPWSTR*>(&state),
+                                       &size) ||
+        !state) {
+        return true;
+    }
+    bool active = *state == WTSActive;
+    ::WTSFreeMemory(state);
+    return active;
+}
+
 void SendScreen(bool on) {
     g_screen_on = on;
     auto a = std::make_unique<EncodableValue>(EncodableMap{
@@ -237,7 +260,7 @@ void UpdateDeviceLock() {
          std::find(g_lock_exempt.begin(), g_lock_exempt.end(), fg) !=
              g_lock_exempt.end());
     bool show = g_device_locked && g_screen_on && !g_session_locked &&
-                !exempt && !g_parent_mode;
+                SessionConnected() && !exempt && !g_parent_mode;
     if (show) {
         if (g_block_notice) g_block_notice->Hide();
         HideEyeBreak();
@@ -261,7 +284,7 @@ void CheckProtectedSettings(const std::string& pkg) {
 // ─── Enforcer.kt onForegroundApp ──────────────────────────────────────
 void OnForegroundApp(const std::string& pkg) {
     if (g_volume) g_volume->Enforce();
-    if (!g_screen_on || g_session_locked) return;
+    if (!g_screen_on || g_session_locked || !SessionConnected()) return;
     if (pkg == g_last_foreground) return;
     g_last_foreground = pkg;
     UpdateDeviceLock();
@@ -356,7 +379,8 @@ void HandleCall(const flutter::MethodCall<EncodableValue>& call,
         g_last_foreground = fg;
         EncodableMap res;
         res[EncodableValue("screenOn")] =
-            EncodableValue(g_screen_on && !g_session_locked);
+            EncodableValue(g_screen_on && !g_session_locked &&
+                           SessionConnected());
         if (fg.empty()) res[EncodableValue("foreground")] = EncodableValue();
         else res[EncodableValue("foreground")] = EncodableValue(fg);
         result->Success(EncodableValue(res));
@@ -407,7 +431,8 @@ void HandleCall(const flutter::MethodCall<EncodableValue>& call,
     // time after all and tries again later.
     if (m == "eyeNotice" || m == "eyeVeil") {
         bool waits = (g_device_lock && g_device_lock->Visible()) ||
-                     g_parent_mode || !g_screen_on || g_session_locked;
+                     g_parent_mode || !g_screen_on || g_session_locked ||
+                     !SessionConnected();
         if (waits || !g_eye_notice || !g_eye_veil) {
             HideEyeBreak();
             auto a = std::make_unique<EncodableValue>(EncodableMap{
@@ -478,6 +503,20 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 return 0;
             }
+            if (wp == kFrameTimer) {
+                // The Store app in the frame, once it can be told.
+                if (::GetForegroundWindow() == g_frame_window &&
+                    --g_frame_tries >= 0) {
+                    WindowApp app = AppOfWindow(g_frame_window);
+                    if (app.id == "applicationframehost.exe") return 0;
+                    RememberApp(app.id, app.path, app.label);
+                    OnForegroundApp(app.id);
+                    SendForeground(app.id);
+                }
+                g_frame_window = nullptr;
+                ::KillTimer(hwnd, kFrameTimer);
+                return 0;
+            }
             if (wp == 9999) {
                 g_parent_mode = false;
                 ::KillTimer(hwnd, 9999);
@@ -516,21 +555,32 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 g_session_locked = false;
                 SendScreen(true);
                 SendForegroundNow();
-            } else if (wp == WTS_SESSION_LOGON || wp == WTS_SESSION_LOGOFF) {
+            } else if (wp == WTS_SESSION_LOGON || wp == WTS_SESSION_LOGOFF ||
+                       wp == WTS_CONSOLE_DISCONNECT ||
+                       wp == WTS_REMOTE_DISCONNECT) {
+                // Another account in front (switch user): this one unseen.
                 SendScreen(false);
+            } else if ((wp == WTS_CONSOLE_CONNECT ||
+                        wp == WTS_REMOTE_CONNECT) &&
+                       !g_session_locked) {
+                SendScreen(true);
+                SendForegroundNow();
             }
             UpdateDeviceLock();
             return 0;
 
         case WM_POWERBROADCAST:
             if (wp == PBT_APMSUSPEND) {
-                if (!g_session_locked) SendScreen(false);
+                if (!g_session_locked && SessionConnected()) SendScreen(false);
             } else if (wp == PBT_APMRESUMEAUTOMATIC || wp == PBT_APMRESUMESUSPEND) {
-                if (!g_session_locked) { SendScreen(true); SendForegroundNow(); }
+                if (!g_session_locked && SessionConnected()) {
+                    SendScreen(true);
+                    SendForegroundNow();
+                }
             } else if (wp == PBT_POWERSETTINGCHANGE) {
                 auto* s = reinterpret_cast<POWERBROADCAST_SETTING*>(lp);
                 if (s && s->PowerSetting == GUID_CONSOLE_DISPLAY_STATE &&
-                    !g_session_locked) {
+                    !g_session_locked && SessionConnected()) {
                     bool on = s->Data[0] != 0;
                     SendScreen(on);
                     if (on) SendForegroundNow();
@@ -559,6 +609,14 @@ void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND hwnd, LONG, LONG,
     RememberApp(app.id, app.path, app.label);
     OnForegroundApp(app.id);
     SendForeground(app.id);
+    if (app.id == "applicationframehost.exe") {
+        g_frame_window = hwnd;
+        g_frame_tries = 10;
+        ::SetTimer(g_hwnd, kFrameTimer, 1000, nullptr);
+    } else if (g_frame_window) {
+        g_frame_window = nullptr;
+        ::KillTimer(g_hwnd, kFrameTimer);
+    }
 }
 
 } // namespace

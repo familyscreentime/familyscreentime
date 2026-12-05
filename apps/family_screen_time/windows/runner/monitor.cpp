@@ -2,6 +2,7 @@
 #include <flutter/flutter_engine.h>
 #include <flutter/standard_method_codec.h>
 #include <windows.h>
+#include <dwmapi.h>
 #include <wtsapi32.h>
 #include <shellapi.h>
 #include <powrprof.h>
@@ -48,6 +49,12 @@ std::string g_last_foreground;
 constexpr UINT_PTR kFrameTimer = 9998;
 HWND g_frame_window = nullptr;
 int g_frame_tries = 0;
+// The window in front, checked every few seconds: Windows does not always
+// say when it changes (see CheckForeground).
+constexpr UINT_PTR kForegroundTimer = 9996;
+constexpr UINT kForegroundCheckMs = 3000;
+void CheckForeground();
+
 // While a browser is in front: what it plays, each second (BrowserWatch).
 constexpr UINT_PTR kBrowserTimer = 9997;
 BrowserWatch* g_browser = nullptr;
@@ -519,6 +526,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 return 0;
             }
+            if (wp == kForegroundTimer) {
+                CheckForeground();
+                return 0;
+            }
             if (wp == kBrowserTimer) {
                 if (g_browser) g_browser->Tick();
                 else ::KillTimer(hwnd, kBrowserTimer);
@@ -621,9 +632,37 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 // ─── Hook premier plan : tout est signalé, y compris explorer et FST ──
+// Whether [hwnd] can be seen: visible and not cloaked. Windows sometimes
+// says a window of an app kept ready out of sight came in front (Settings,
+// "systemsettings.exe", while a video went on in Brave), and says nothing
+// when the real one is back.
+bool IsShown(HWND hwnd) {
+    if (!hwnd || !::IsWindowVisible(hwnd)) return false;
+    DWORD cloaked = 0;
+    if (SUCCEEDED(::DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked,
+                                          sizeof(cloaked))) &&
+        cloaked) {
+        return false;
+    }
+    return true;
+}
+
+void ForegroundWindowIs(HWND hwnd);
+
 void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND hwnd, LONG, LONG,
                            DWORD, DWORD) {
     if (!hwnd) return;
+    // A window out of sight: the one really in front, if another.
+    if (!IsShown(hwnd)) {
+        HWND real = ::GetForegroundWindow();
+        if (real == hwnd || !IsShown(real)) return;
+        hwnd = real;
+    }
+    ForegroundWindowIs(hwnd);
+}
+
+// The app of [hwnd], now in front.
+void ForegroundWindowIs(HWND hwnd) {
     WindowApp app = AppOfWindow(hwnd);
     // Its program and name, for the parents' list (an app without a
     // shortcut in the Start menu would be known by its id only).
@@ -638,6 +677,17 @@ void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND hwnd, LONG, LONG,
         g_frame_window = nullptr;
         ::KillTimer(g_hwnd, kFrameTimer);
     }
+}
+
+// The app in front, should Windows not have said it changed: the window in
+// front is asked every few seconds, and a change is taken as if told.
+void CheckForeground() {
+    if (!g_screen_on || g_session_locked || !SessionConnected()) return;
+    HWND h = ::GetForegroundWindow();
+    if (!IsShown(h) || h == g_frame_window) return;
+    std::string id = AppOfWindow(h).id;
+    if (id.empty() || id == g_last_foreground) return;
+    ForegroundWindowIs(h);
 }
 
 } // namespace
@@ -741,6 +791,7 @@ void RunMonitorProcess(HINSTANCE instance) {
                                   EVENT_SYSTEM_FOREGROUND,
                                   nullptr, OnForeground, 0, 0,
                                   WINEVENT_OUTOFCONTEXT);
+    ::SetTimer(g_hwnd, kForegroundTimer, kForegroundCheckMs, nullptr);
 
     MSG msg;
     while (::GetMessageW(&msg, nullptr, 0, 0)) {

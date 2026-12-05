@@ -543,7 +543,22 @@ class LocalStore {
   Future<void> _writeJson(String name, Json data) async {
     final tmp = _file('$name.tmp');
     await tmp.writeAsString(jsonEncode(data), flush: true);
-    await tmp.rename(_file(name).path);
+    await _replace(tmp, _file(name).path);
+  }
+
+  /// Renames [tmp] over [path]. On Windows the rename fails while another
+  /// process has the file open for a moment (the other process of the
+  /// app reading it, an antivirus): tried again a few times.
+  static Future<void> _replace(File tmp, String path) async {
+    for (var attempt = 1; ; attempt++) {
+      try {
+        await tmp.rename(path);
+        return;
+      } on FileSystemException {
+        if (attempt >= 5) rethrow;
+        await Future<void>.delayed(Duration(milliseconds: 20 * attempt));
+      }
+    }
   }
 
   /// Settings; created with a new device id on first use.
@@ -633,7 +648,7 @@ class LocalStore {
         }
         final tmp = File('${f.path}.tmp');
         await tmp.writeAsString(out.toString(), flush: true);
-        await tmp.rename(f.path);
+        await _replace(tmp, f.path);
       }
     }
   }

@@ -11,6 +11,7 @@
 #include <unordered_map>
 #include "flutter/generated_plugin_registrant.h"
 #include "app_info.h"
+#include "browser_watch.h"
 #include "encodable.h"
 #include "ipc.h"
 #include "notice_windows.h"
@@ -47,6 +48,9 @@ std::string g_last_foreground;
 constexpr UINT_PTR kFrameTimer = 9998;
 HWND g_frame_window = nullptr;
 int g_frame_tries = 0;
+// While a browser is in front: what it plays, each second (BrowserWatch).
+constexpr UINT_PTR kBrowserTimer = 9997;
+BrowserWatch* g_browser = nullptr;
 bool g_screen_on = true;
 bool g_session_locked = false;
 bool g_parent_mode = false;
@@ -190,13 +194,23 @@ bool SessionConnected() {
 
 void SendScreen(bool on) {
     g_screen_on = on;
+    if (!on && g_browser) g_browser->Foreground("");
     auto a = std::make_unique<EncodableValue>(EncodableMap{
         {EncodableValue("on"), EncodableValue(on)}});
     SendToDart("screen", std::move(a));
 }
 
+// The browser watch follows the app in front, while the screen is in use.
+void WatchBrowser(const std::string& pkg) {
+    if (!g_browser) return;
+    bool in_use = g_screen_on && !g_session_locked && SessionConnected();
+    g_browser->Foreground(in_use ? pkg : std::string());
+}
+
 void SendForeground(const std::string& pkg) {
     g_last_foreground = pkg;
+    // Before the app in front changes, the sample of the browser left.
+    WatchBrowser(pkg);
     auto a = std::make_unique<EncodableValue>(EncodableMap{
         {EncodableValue("package"), EncodableValue(pkg)}});
     SendToDart("foreground", std::move(a));
@@ -377,6 +391,7 @@ void HandleCall(const flutter::MethodCall<EncodableValue>& call,
         std::string fg;
         if (HWND h = ::GetForegroundWindow()) fg = AppOfWindow(h).id;
         g_last_foreground = fg;
+        WatchBrowser(fg);
         EncodableMap res;
         res[EncodableValue("screenOn")] =
             EncodableValue(g_screen_on && !g_session_locked &&
@@ -455,9 +470,10 @@ void HandleCall(const flutter::MethodCall<EncodableValue>& call,
     }
     if (m == "eyeHide") { HideEyeBreak(); result->Success(); return; }
     if (m == "pauseMedia") {
-        // V1 Windows : pas de browserMedia natif, donc pas de pause média
-        // ciblée. On ne tente pas de pause globale : elle pourrait viser
-        // Spotify au lieu de la vidéo du navigateur.
+        // Pas encore de pause ciblée sur Windows (browserMedia vient de
+        // BrowserWatch). On ne tente pas de pause globale : elle pourrait
+        // viser Spotify au lieu de la vidéo du navigateur. Après quelques
+        // essais, le monitor Dart quitte le navigateur (_stopVideo).
         result->Success();
         return;
     }
@@ -501,6 +517,11 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         }
                     }
                 }
+                return 0;
+            }
+            if (wp == kBrowserTimer) {
+                if (g_browser) g_browser->Tick();
+                else ::KillTimer(hwnd, kBrowserTimer);
                 return 0;
             }
             if (wp == kFrameTimer) {
@@ -682,6 +703,24 @@ void RunMonitorProcess(HINSTANCE instance) {
         SendToDart("eyeBreak", std::move(a));
     });
     g_eye_veil = new EyeVeilWindow();
+    g_browser = new BrowserWatch(
+        g_hwnd, kBrowserTimer,
+        [](const BrowserSampleData& s) {
+            auto a = std::make_unique<EncodableValue>(EncodableMap{
+                {EncodableValue("package"), EncodableValue(s.package)},
+                {EncodableValue("start"), EncodableValue(s.start)},
+                {EncodableValue("end"), EncodableValue(s.end)},
+                {EncodableValue("mediaMs"), EncodableValue(s.media_ms)},
+                {EncodableValue("otherMediaMs"),
+                 EncodableValue(s.other_media_ms)}});
+            SendToDart("browserActivity", std::move(a));
+        },
+        [](const std::string& pkg, bool playing) {
+            auto a = std::make_unique<EncodableValue>(EncodableMap{
+                {EncodableValue("package"), EncodableValue(pkg)},
+                {EncodableValue("playing"), EncodableValue(playing)}});
+            SendToDart("browserMedia", std::move(a));
+        });
 
     if (!g_engine->Run()) {
         delete g_block_notice;
@@ -689,6 +728,8 @@ void RunMonitorProcess(HINSTANCE instance) {
         delete g_overlay;
         delete g_eye_notice;
         delete g_eye_veil;
+        delete g_browser;
+        g_browser = nullptr;
         delete g_platform;
         delete g_volume;
         ::CloseHandle(g_single_instance);
@@ -716,6 +757,8 @@ void RunMonitorProcess(HINSTANCE instance) {
     delete g_overlay;
     delete g_eye_notice;
     delete g_eye_veil;
+    delete g_browser;
+    g_browser = nullptr;
     delete g_platform;
     delete g_volume;
     g_channel.reset();

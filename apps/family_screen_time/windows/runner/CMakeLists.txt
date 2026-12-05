@@ -41,6 +41,7 @@ add_dependencies(${BINARY_NAME} flutter_assemble)
 
 target_sources(${BINARY_NAME} PRIVATE
   "monitor.cpp"
+  "browser_watch.cpp"
   "app_info.cpp"
   "notice_windows.cpp"
   "platform_channel.cpp"

@@ -713,8 +713,127 @@ std::wstring AppLabel(const std::string& id) {
   return ProgramLabel(it->second.path);
 }
 
-std::vector<uint8_t> IconPng(const std::wstring& path, int size) {
+namespace {
+
+// The folder of [path] (without its last part).
+std::wstring Parent(const std::wstring& path) {
+  size_t slash = path.find_last_of(L"\\/");
+  return slash == std::wstring::npos ? std::wstring() : path.substr(0, slash);
+}
+
+// The number after [mark] in [name] ("targetsize-48", "scale-200"), or -1.
+int Qualifier(const std::wstring& name, const wchar_t* mark) {
+  size_t at = name.find(mark);
+  if (at == std::wstring::npos) return -1;
+  at += wcslen(mark);
+  int n = 0;
+  bool any = false;
+  while (at < name.size() && std::iswdigit(name[at])) {
+    n = n * 10 + (name[at++] - L'0');
+    any = true;
+  }
+  return any ? n : -1;
+}
+
+// The logo of an app of the Store, whose program [path] has no icon of its
+// own (WhatsApp, say): the PNG its package's manifest names, in the size
+// closest to [size]. Empty for other programs.
+std::vector<uint8_t> PackagedLogoPng(const std::wstring& path, int size) {
   std::vector<uint8_t> png;
+  if (Lower(path).find(L"\\windowsapps\\") == std::wstring::npos) return png;
+  // The package's folder: the program's, or one above.
+  std::wstring folder = Parent(path);
+  std::string manifest;
+  for (int up = 0; up < 4 && !folder.empty(); up++) {
+    manifest = ReadAll(folder + L"\\AppxManifest.xml");
+    if (!manifest.empty()) break;
+    folder = Parent(folder);
+  }
+  if (manifest.empty()) return png;
+  std::wstring program = Lower(path.substr(folder.size() + 1));
+
+  // The program's application, or the first; then its logo.
+  std::string logo;
+  size_t at = 0;
+  while ((at = manifest.find("<Application ", at)) != std::string::npos) {
+    size_t end = manifest.find("</Application>", at);
+    if (end == std::string::npos) end = manifest.size();
+    std::string app = manifest.substr(at, end - at);
+    std::string tag = app.substr(0, app.find('>'));
+    std::wstring executable = Lower(Utf16FromUtf8(Attribute(tag, "Executable")));
+    std::replace(executable.begin(), executable.end(), L'/', L'\\');
+    size_t visual = app.find("VisualElements ");
+    std::string found;
+    if (visual != std::string::npos) {
+      std::string elements = app.substr(visual, app.find('>', visual) - visual);
+      found = Attribute(elements, "Square44x44Logo");
+      if (found.empty()) found = Attribute(elements, "Square150x150Logo");
+    }
+    if (logo.empty() || executable == program) logo = found;
+    if (executable == program) break;
+    at = end;
+  }
+  if (logo.empty()) {
+    size_t start = manifest.find("<Logo>");
+    size_t end = manifest.find("</Logo>");
+    if (start != std::string::npos && end != std::string::npos && end > start) {
+      logo = manifest.substr(start + 6, end - start - 6);
+    }
+  }
+  if (logo.empty()) return png;
+  std::wstring file = Utf16FromUtf8(logo);
+  std::replace(file.begin(), file.end(), L'/', L'\\');
+  file = folder + L"\\" + file;
+  std::wstring dir = Parent(file);
+  std::wstring stem = Lower(Stem(file));
+
+  // Its versions: "Logo.targetsize-48_altform-unplated.png",
+  // "Logo.scale-200.png"… The smallest target size not under [size] (one
+  // without a plate behind if any), else the largest one.
+  std::wstring best;
+  int best_score = -1;
+  WIN32_FIND_DATAW data;
+  HANDLE find = ::FindFirstFileW((dir + L"\\" + stem + L"*.png").c_str(), &data);
+  if (find != INVALID_HANDLE_VALUE) {
+    do {
+      std::wstring name = Lower(data.cFileName);
+      if (name.compare(0, stem.size() + 1, stem + L".") != 0) continue;
+      if (name.find(L"contrast-") != std::wstring::npos ||
+          name.find(L"lightunplated") != std::wstring::npos) {
+        continue;
+      }
+      int target = Qualifier(name, L"targetsize-");
+      int scale = Qualifier(name, L"scale-");
+      int score;
+      if (target > 0) {
+        // Not under the size: the closer the better; under: the larger.
+        score = target >= size ? 200000 - target : 100000 + target;
+        if (name.find(L"unplated") != std::wstring::npos) score += 1;
+      } else if (scale > 0) {
+        score = scale;
+      } else {
+        score = 1;
+      }
+      if (score > best_score) {
+        best_score = score;
+        best = dir + L"\\" + data.cFileName;
+      }
+    } while (::FindNextFileW(find, &data));
+    ::FindClose(find);
+  }
+  if (best.empty()) best = file;
+  std::string bytes = ReadAll(best);
+  static const char kSignature[] = "\x89PNG";
+  if (bytes.size() < 8 || bytes.compare(0, 4, kSignature) != 0) return png;
+  png.assign(bytes.begin(), bytes.end());
+  return png;
+}
+
+}  // namespace
+
+std::vector<uint8_t> IconPng(const std::wstring& path, int size) {
+  std::vector<uint8_t> png = PackagedLogoPng(path, size);
+  if (!png.empty()) return png;
   HICON icon = nullptr;
   HRESULT found = ::SHDefExtractIconW(path.c_str(), 0, 0, &icon, nullptr,
                                       static_cast<UINT>(size));

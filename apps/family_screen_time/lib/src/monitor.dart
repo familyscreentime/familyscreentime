@@ -262,7 +262,16 @@ class Monitor {
       );
       final system = await platform.systemPackages();
       await log.publishSystem(
-        {system.self, ...system.launchers},
+        {
+          system.self,
+          ...system.launchers,
+          // This platform's known components too (Settings, the Start
+          // menu…): a device on a version that does not know them yet (a
+          // parent's phone not updated) leaves them out all the same.
+          ...knownSystemPackages.where(
+            (p) => p.endsWith('.exe') == onWindows,
+          ),
+        },
         dialer: system.dialer,
         callScreens: {...system.callScreens},
       );

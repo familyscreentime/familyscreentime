@@ -111,6 +111,26 @@ void main() {
     expect(usageSegmentToJson(history[0]).containsKey('activity'), isFalse);
   });
 
+  test('a stretch recorded twice counts once, as in the app\'s time', () {
+    UsageSegment seg(int fromMin, int minutes) => UsageSegment.device(
+      childId: 'emma',
+      deviceId: 'pc',
+      appId: 'brave.exe',
+      start: t0.add(Duration(minutes: fromMin)),
+      end: t0.add(Duration(minutes: fromMin + minutes)),
+      activity: UsageActivity.video,
+    );
+    final report = buildUsageReport(
+      [seg(0, 10), seg(5, 10), seg(0, 10)],
+      childId: 'emma',
+      now: t0.add(const Duration(hours: 1)),
+      days: 1,
+    );
+    final app = report.apps.single;
+    expect(app.total, const Duration(minutes: 15));
+    expect(app.byActivity, {UsageActivity.video: const Duration(minutes: 15)});
+  });
+
   test('the calibration export: one line per sample, with the class', () {
     final samples = [
       sample(30, bursts: 4),

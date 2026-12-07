@@ -200,6 +200,8 @@ UsageReport _build(
   final byHour = <String, List<Duration>>{};
   final sessions = <String, int>{};
   final activities = <String, Map<String, Duration>>{};
+  // app → device → activity → its stretches, counted once like the app's.
+  final activityParts = <String, Map<String, Map<String, List<Interval>>>>{};
   final lastEnd = <String, DateTime>{};
   final parts = <String, Map<String, List<Interval>>>{};
   final totalByDay = {for (final d in periodDays) d: Duration.zero};
@@ -214,13 +216,30 @@ UsageReport _build(
       sessions[app] = (sessions[app] ?? 0) + 1;
     }
     if (previous == null || part.end.isAfter(previous)) lastEnd[app] = part.end;
+    final device = together && s.deviceId != awayDevice ? '' : s.deviceId ?? '';
     final activity = s.activity;
     if (activity != null) {
-      final a = activities.putIfAbsent(app, () => {});
-      a[activity] = (a[activity] ?? Duration.zero) + part.length;
+      activityParts
+          .putIfAbsent(app, () => {})
+          .putIfAbsent(device, () => {})
+          .putIfAbsent(activity, () => [])
+          .add(part);
     }
-    final device = together && s.deviceId != awayDevice ? '' : s.deviceId ?? '';
     parts.putIfAbsent(app, () => {}).putIfAbsent(device, () => []).add(part);
+  }
+
+  // Each activity's time: stretches recorded twice count once, so that it
+  // never exceeds the app's time.
+  for (final MapEntry(key: app, value: devices) in activityParts.entries) {
+    final a = activities.putIfAbsent(app, () => {});
+    for (final byActivity in devices.values) {
+      for (final MapEntry(key: activity, value: intervals)
+          in byActivity.entries) {
+        for (final i in mergeIntervals(intervals)) {
+          a[activity] = (a[activity] ?? Duration.zero) + i.length;
+        }
+      }
+    }
   }
 
   // Each app's time: two of its windows at once (a game and its loading

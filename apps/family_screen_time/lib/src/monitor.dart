@@ -138,7 +138,10 @@ class Monitor {
       _recordAs = fg;
       _openStart = DateTime.now();
     }
-    _heartbeat = Timer.periodic(const Duration(seconds: 30), (_) => _tick());
+    _heartbeat = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => _serially(_tick),
+    );
     await _evaluate();
   }
 
@@ -324,7 +327,9 @@ class Monitor {
     log.node.accepted.listen((a) {
       if (a.source is! RemoteSource) return;
       // One at a time: each may rewrite the family file and reload.
-      _remoteQueue = _remoteQueue.then((_) => _onRemote(log, a));
+      _remoteQueue = _remoteQueue.then(
+        (_) => _serially(() => _onRemote(log, a)),
+      );
     });
     try {
       await lan.start();
@@ -492,9 +497,22 @@ class Monitor {
     await store.clearOpen();
   }
 
+  /// The last of the calls, ticks and evaluations run one at a time.
+  Future<void> _serial = Future.value();
+
+  /// Runs [f] once those before it are done. Each changes what is in front
+  /// and from when ([_openStart], [_activity]) across several awaits: run
+  /// together, a browser's sample and a change of app recorded the same
+  /// stretch twice (more video than the browser's time).
+  Future<T> _serially<T>(Future<T> Function() f) {
+    final done = _serial.then((_) => f());
+    _serial = done.then<void>((_) {}, onError: (Object _) {});
+    return done;
+  }
+
   Future<Object?> _onCall(MethodCall call) async {
     try {
-      return await _handle(call);
+      return await _serially(() => _handle(call));
     } on Object catch (e, stack) {
       // In the diagnostic log: a call that fails may leave use uncounted.
       debugPrint('${call.method} failed: $e\n$stack');
@@ -1511,7 +1529,7 @@ class Monitor {
       }
     }
     _next?.cancel();
-    _next = Timer(delay, () => _evaluate());
+    _next = Timer(delay, () => _serially(_evaluate));
   }
 
   void dispose() {

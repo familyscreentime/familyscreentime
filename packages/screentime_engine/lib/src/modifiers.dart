@@ -9,11 +9,17 @@ import 'targets.dart';
 /// It targets either one rule ([ruleId]: the UI default, which offers the
 /// limit currently blocking), or every rule of the child with exactly the
 /// same app target ([appTarget]).
+///
+/// [deviceTarget] limits it to some of the child's devices (homework on
+/// the PC once the day's time is used up): there, the limit allows that
+/// much more time; elsewhere, only what was used of it on those devices
+/// counts (see [RuleEngine.deviceBonuses]).
 class Bonus {
   final String id;
   final String childId;
   final String? ruleId;
   final AppTarget? appTarget;
+  final DeviceTarget deviceTarget;
   final Duration amount;
   final DateTime grantedAt;
 
@@ -24,6 +30,7 @@ class Bonus {
     required this.id,
     required this.childId,
     required String this.ruleId,
+    this.deviceTarget = const DeviceTarget.all(),
     required this.amount,
     required this.grantedAt,
     required this.validUntil,
@@ -33,12 +40,16 @@ class Bonus {
     required this.id,
     required this.childId,
     required AppTarget this.appTarget,
+    this.deviceTarget = const DeviceTarget.all(),
     required this.amount,
     required this.grantedAt,
     required this.validUntil,
   }) : ruleId = null;
 
   bool isValidAt(DateTime t) => t.isBefore(validUntil);
+
+  /// Given for every device of the child.
+  bool get onAllDevices => deviceTarget == const DeviceTarget.all();
 }
 
 /// Temporary block of a target, a device, a device group or the whole child,

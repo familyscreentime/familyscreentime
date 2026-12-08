@@ -75,6 +75,30 @@ void main() {
       },
     );
 
+    test('a bonus on one device raises the limit there only', () async {
+      final c = controller();
+      await c.giveBonus(
+        games,
+        const Duration(minutes: 15),
+        now: now,
+        deviceId: 'pc',
+      );
+      expect(
+        c.activeBonuses(now).single.deviceTarget,
+        const DeviceTarget.device('pc'),
+      );
+      // This device ('d') keeps its usual time.
+      expect(check(c, now).remaining, const Duration(minutes: 30));
+      final onPc = RuleEngine(c.family.config).evaluate(
+        c.family.state,
+        childId: 'emma',
+        deviceId: 'pc',
+        appId: 'minecraft',
+        now: now,
+      );
+      expect(onPc.remaining, const Duration(minutes: 45));
+    });
+
     test('restrictions are lifted for the day, then restored', () async {
       final c = controller();
       await c.setDayUnlocked(true, now: now);

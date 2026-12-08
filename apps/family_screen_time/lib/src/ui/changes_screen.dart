@@ -60,7 +60,13 @@ String describeEvent(AppController c, SyncEvent e) {
   }
   if (key.startsWith(FamilyKeys.bonus)) {
     final seconds = (e.data['amount'] as num?)?.toInt() ?? 0;
-    return '${childPrefix(e.data['childId'])}${removed ? s.t('changeBonusRemoved') : s.t('changeBonus', {'minutes': '${seconds ~/ 60}'})}';
+    final what = removed
+        ? 'changeBonusRemoved'
+        // Given on some devices only.
+        : e.data['deviceTarget'] is Map
+        ? 'changeBonusDevice'
+        : 'changeBonus';
+    return '${childPrefix(e.data['childId'])}${s.t(what, {'minutes': '${seconds ~/ 60}'})}';
   }
   if (key.startsWith(FamilyKeys.temporaryBlock)) {
     return '${childPrefix(e.data['childId'])}${s.t(removed ? 'changeBlockRemoved' : 'changeBlock')}';

@@ -980,8 +980,14 @@ class AppController extends ChangeNotifier {
       if (b.childId == childId && b.isValidAt(now)) b,
   ];
 
-  /// Gives [amount] more time on [rule], until midnight.
-  Future<void> giveBonus(Rule rule, Duration amount, {DateTime? now}) {
+  /// Gives [amount] more time on [rule], until midnight: on every device
+  /// of the child, or on [deviceId] only.
+  Future<void> giveBonus(
+    Rule rule,
+    Duration amount, {
+    DateTime? now,
+    String? deviceId,
+  }) {
     final t = now ?? DateTime.now();
     return updateFamily(
       family.copyWith(
@@ -994,6 +1000,9 @@ class AppController extends ChangeNotifier {
               id: newId(),
               childId: rule.childId,
               ruleId: rule.id,
+              deviceTarget: deviceId == null
+                  ? const DeviceTarget.all()
+                  : DeviceTarget.device(deviceId),
               amount: amount,
               grantedAt: t,
               validUntil: addDays(dayOf(t), 1),

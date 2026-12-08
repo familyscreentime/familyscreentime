@@ -14,7 +14,8 @@ class RuleStatus {
   /// carry-over included, plus saved time; `null` without a daily limit.
   final Duration? dayTotal;
 
-  /// Extra time given today, included in [dayTotal].
+  /// Extra time given today, included in [dayTotal]; time given on this
+  /// device only counts in full here (see [ruleStatus]).
   final Duration bonusToday;
 
   /// Time counted by the rule today.
@@ -50,23 +51,35 @@ class RuleStatus {
   });
 }
 
+/// Where [r] stands at [now]: on [deviceId] (the child's home on their
+/// device), where extra time given on that device only counts in full; or,
+/// with no device, for the parent, where it counts as far as it was used.
 RuleStatus ruleStatus(
   RuleEngine engine,
   FamilyState state,
   Rule r, {
   required String childId,
+  String? deviceId,
   required DateTime now,
 }) {
   final today = dayOf(now);
   final remaining = r.hasQuota
-      ? engine.remainingQuota(state, r, childId: childId, now: now)
+      ? engine.remainingQuota(
+          state,
+          r,
+          childId: childId,
+          deviceId: deviceId,
+          now: now,
+        )
       : null;
 
   Duration? dayTotal;
   Duration? dayLeft;
   var bonus = Duration.zero;
   if (r.hasDailyQuota) {
-    final day = engine.dailyLedger(state, r, childId: childId, now: now).last;
+    final day = engine
+        .dailyLedger(state, r, childId: childId, deviceId: deviceId, now: now)
+        .last;
     if (day.active) {
       dayTotal = day.allowance + day.savingsAvailable;
       dayLeft = dayTotal - day.consumed;

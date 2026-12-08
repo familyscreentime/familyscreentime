@@ -286,6 +286,8 @@ Json bonusToJson(Bonus b) => {
   'childId': b.childId,
   if (b.ruleId != null) 'ruleId': b.ruleId,
   if (b.appTarget != null) 'appTarget': appTargetToJson(b.appTarget!),
+  // Left out for every device, as before 0.33.
+  if (!b.onAllDevices) 'deviceTarget': deviceTargetToJson(b.deviceTarget),
   'amount': durationToJson(b.amount),
   'grantedAt': instantToJson(b.grantedAt),
   'validUntil': instantToJson(b.validUntil),
@@ -297,12 +299,17 @@ Bonus bonusFromJson(Json j) {
   final amount = durationFromJson(j['amount']);
   final grantedAt = instantFromJson(j['grantedAt']);
   final validUntil = instantFromJson(j['validUntil']);
+  final devices = j['deviceTarget'];
+  final deviceTarget = devices is Json
+      ? deviceTargetFromJson(devices)
+      : const DeviceTarget.all();
   final ruleId = j['ruleId'] as String?;
   if (ruleId != null) {
     return Bonus.forRule(
       id: id,
       childId: childId,
       ruleId: ruleId,
+      deviceTarget: deviceTarget,
       amount: amount,
       grantedAt: grantedAt,
       validUntil: validUntil,
@@ -312,6 +319,7 @@ Bonus bonusFromJson(Json j) {
     id: id,
     childId: childId,
     appTarget: appTargetFromJson(j['appTarget'] as Json),
+    deviceTarget: deviceTarget,
     amount: amount,
     grantedAt: grantedAt,
     validUntil: validUntil,

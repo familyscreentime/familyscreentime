@@ -93,7 +93,14 @@ class _ChildHomeState extends State<ChildHome> with WidgetsBindingObserver {
     ]..sort((a, b) => rank(a).compareTo(rank(b)));
     final status = [
       for (final r in rules)
-        ruleStatus(engine, state, r, childId: childId, now: now),
+        ruleStatus(
+          engine,
+          state,
+          r,
+          childId: childId,
+          deviceId: c.settings.deviceId,
+          now: now,
+        ),
     ];
     final probe = engine.evaluate(
       state,

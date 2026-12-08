@@ -5,6 +5,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:screentime_engine/screentime_engine.dart';
 
+import '../children_glance.dart';
 import '../controller.dart';
 import '../rule_status.dart';
 import '../strings.dart';
@@ -45,15 +46,30 @@ class QuickActions extends StatelessWidget {
             onTap: () => showBonusSheet(context, c, clock: clock),
           ),
           for (final b in c.activeBonuses(now))
-            _activeLine(
-              context,
-              s.t('bonusActive', {
-                'time': s.duration(b.amount),
-                'label': _bonusLabel(b),
-              }),
-              s.t('bonusRemove'),
-              () => c.removeBonus(b.id),
-            ),
+            b.onAllDevices
+                ? _activeLine(
+                    context,
+                    s.t('bonusActive', {
+                      'time': s.duration(b.amount),
+                      'label': _bonusLabel(b),
+                    }),
+                    s.t('bonusRemove'),
+                    () => c.removeBonus(b.id),
+                  )
+                // Given on one device: named once the names are read.
+                : FutureBuilder<Map<String, String>>(
+                    future: c.deviceNames(),
+                    builder: (context, names) => _activeLine(
+                      context,
+                      s.t('bonusActiveDevice', {
+                        'time': s.duration(b.amount),
+                        'label': _bonusLabel(b),
+                        'device': _deviceLabel(b.deviceTarget, names.data),
+                      }),
+                      s.t('bonusRemove'),
+                      () => c.removeBonus(b.id),
+                    ),
+                  ),
           ListTile(
             leading: const Icon(Icons.sports_esports_outlined),
             title: Text(s.t('awayAction')),
@@ -144,6 +160,11 @@ class QuickActions extends StatelessWidget {
       if (r.id == b.ruleId) return c.labelOf(r);
     }
     return b.appTarget == null ? '' : c.targetLabel(b.appTarget!);
+  }
+
+  String _deviceLabel(DeviceTarget t, Map<String, String>? names) {
+    final id = t.id ?? '';
+    return names?[id] ?? controller.s.t('bonusOneDevice');
   }
 
   Widget _activeLine(
@@ -264,7 +285,27 @@ Future<List<Rule>> _bonusRules(AppController c, DateTime now) async {
   });
 }
 
-/// Gives the child shown extra time, on the limits the parent picks.
+/// The devices of the child shown, as (id, name), by name: those linked
+/// to the family, and this one when it is the child's.
+Future<List<(String, String)>> _bonusDevices(AppController c) async {
+  final childId = c.childId;
+  if (childId == null) return const [];
+  final ids = {...(await c.childDevices())[childId] ?? const <String>{}};
+  if (!c.settings.parentDevice) ids.add(c.settings.deviceId);
+  final names = await c.deviceNames();
+  return [
+    for (final id in ids)
+      (
+        id,
+        id == c.settings.deviceId
+            ? c.s.t('thisDeviceName', {'name': names[id] ?? id})
+            : names[id] ?? id,
+      ),
+  ]..sort((a, b) => a.$2.toLowerCase().compareTo(b.$2.toLowerCase()));
+}
+
+/// Gives the child shown extra time, on the limits the parent picks, on
+/// every device of the child or on one of them.
 Future<void> showBonusSheet(
   BuildContext context,
   AppController c, {
@@ -283,12 +324,16 @@ Future<void> showBonusSheet(
   // added (or taken away): extra game time need not raise total screen
   // time.
   final now = clock();
+  final devices = await _bonusDevices(c);
+  if (!context.mounted) return;
   final closedNow = {
     for (final r in rules)
       if (r.schedule != null && !r.schedule!.allows(now)) r.id,
   };
   final chosen = closedNow.isNotEmpty ? closedNow : {rules.first.id};
   var amount = Duration(minutes: c.presets.first);
+  // Every device of the child, or a single one (homework on the PC).
+  String? device;
   final ok = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
@@ -322,6 +367,34 @@ Future<void> showBonusSheet(
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
+          if (devices.length > 1) ...[
+            const SizedBox(height: 12),
+            Text(
+              s.t('bonusWhere'),
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
+            Wrap(
+              spacing: 8,
+              children: [
+                ChoiceChip(
+                  label: Text(s.t('ruleDevicesAll')),
+                  selected: device == null,
+                  onSelected: (_) => setState(() => device = null),
+                ),
+                for (final (id, name) in devices)
+                  ChoiceChip(
+                    label: Text(name),
+                    selected: device == id,
+                    onSelected: (_) => setState(() => device = id),
+                  ),
+              ],
+            ),
+            if (device != null)
+              Text(
+                s.t('bonusWhereHint'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+          ],
           const SizedBox(height: 12),
           Text(
             s.t('bonusAmount'),
@@ -347,7 +420,7 @@ Future<void> showBonusSheet(
   if (ok == true) {
     for (final r in rules) {
       if (chosen.contains(r.id)) {
-        await c.giveBonus(r, amount, now: clock());
+        await c.giveBonus(r, amount, now: clock(), deviceId: device);
       }
     }
   }

@@ -103,6 +103,7 @@ internal object Enforcer {
                     },
                 )
             },
+            startedIn = { pkg -> soundSources.playsFrom(pkg) },
         )
         volume = VolumeGuard(app)
         Shared.createChannels(app)

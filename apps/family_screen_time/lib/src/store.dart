@@ -541,10 +541,20 @@ class LocalStore {
   }
 
   Future<void> _writeJson(String name, Json data) async {
-    final tmp = _file('$name.tmp');
+    final path = _file(name).path;
+    final tmp = tempFor(path);
     await tmp.writeAsString(jsonEncode(data), flush: true);
-    await _replace(tmp, _file(name).path);
+    await _replace(tmp, path);
   }
+
+  static int _temps = 0;
+
+  /// A temporary file beside [path] to write it in, then rename it over:
+  /// one of its own for each write. Two writes of the same file at once
+  /// (two calls not awaited one after the other, or the app's two
+  /// processes) would otherwise share it, and the second rename find it
+  /// gone (PathNotFoundException).
+  static File tempFor(String path) => File('$path.$pid-${_temps++}.tmp');
 
   /// Renames [tmp] over [path]. On Windows the rename fails while another
   /// process has the file open for a moment (the other process of the
@@ -555,7 +565,14 @@ class LocalStore {
         await tmp.rename(path);
         return;
       } on FileSystemException {
-        if (attempt >= 5) rethrow;
+        if (attempt >= 5) {
+          try {
+            await tmp.delete();
+          } on FileSystemException {
+            // Gone already.
+          }
+          rethrow;
+        }
         await Future<void>.delayed(Duration(milliseconds: 20 * attempt));
       }
     }
@@ -646,7 +663,7 @@ class LocalStore {
             // A line cut short by a crash is dropped.
           }
         }
-        final tmp = File('${f.path}.tmp');
+        final tmp = tempFor(f.path);
         await tmp.writeAsString(out.toString(), flush: true);
         await _replace(tmp, f.path);
       }

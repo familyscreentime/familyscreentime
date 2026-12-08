@@ -215,7 +215,7 @@ class SyncFiles {
 
   static Future<void> _write(File f, Map<String, Object?> data) async {
     await f.parent.create(recursive: true);
-    final tmp = File('${f.path}.tmp');
+    final tmp = LocalStore.tempFor(f.path);
     await tmp.writeAsString(jsonEncode(data), flush: true);
     await tmp.rename(f.path);
   }

@@ -23,7 +23,8 @@ import android.view.accessibility.AccessibilityEvent
  * built on it (Edge, Samsung Internet, Brave, Opera…), Firefox, and the
  * others. Sound cannot be tied to an app (Android hides which app plays):
  * what starts while the browser is in front is taken as the browser's;
- * what was already playing (music from another app) is counted apart.
+ * what was already playing is counted apart (music from another app),
+ * unless its player started while the browser was in front.
  */
 internal class BrowserWatch(
     private val context: Context,
@@ -35,6 +36,11 @@ internal class BrowserWatch(
      * without waiting for the sample.
      */
     private val media: (String, Boolean) -> Unit = { _, _ -> },
+    /**
+     * Whether a media player that started while [String] was in front
+     * plays now (see [SoundSources.playsFrom]).
+     */
+    private val startedIn: (String) -> Boolean = { false },
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -137,10 +143,14 @@ internal class BrowserWatch(
         }
         val active = audio.isMusicActive
         val before = playingHere
+        val pkg = current
         if (active && !playing) playingHere = true
+        // Already playing when the browser came in front, but started in
+        // it: the browser's own video, still playing after a short visit
+        // elsewhere (the home screen a block sent the child to, say).
+        if (active && !playingHere && pkg != null && startedIn(pkg)) playingHere = true
         if (!active) playingHere = false
         playing = active
-        val pkg = current
         if (pkg != null && playingHere != before) media(pkg, playingHere)
     }
 

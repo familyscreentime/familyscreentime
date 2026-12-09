@@ -117,6 +117,9 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: ParentHome(controller: c)));
     await tester.pump();
     await tester.tap(find.text('Ajouter un groupe'));
+    await tester.pump();
+    // The apps the child used are read from the files.
+    await untilAppsListed(tester);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'Vidéo');
     await tester.tap(find.text('Zoo'));
@@ -140,6 +143,8 @@ void main() {
         home: GroupEditor(controller: c, groupId: 'games'),
       ),
     );
+    // The apps the child used are read from the files.
+    await untilAppsListed(tester);
     await tester.pumpAndSettle();
     final titles = [
       for (final tile in tester.widgetList<CheckboxListTile>(
@@ -169,4 +174,19 @@ void main() {
       'Zoo',
     );
   });
+}
+
+/// Lets the group editor read the files (the apps the child used) until
+/// its list shows.
+Future<void> untilAppsListed(WidgetTester tester) async {
+  for (
+    var i = 0;
+    i < 500 && find.byType(CheckboxListTile).evaluate().isEmpty;
+    i++
+  ) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 1)),
+    );
+    await tester.pump();
+  }
 }

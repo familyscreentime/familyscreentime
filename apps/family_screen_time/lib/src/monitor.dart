@@ -622,6 +622,21 @@ class Monitor {
     }
     await _syncAlsoOpen(now);
     await _evaluate();
+    if (app != null) unawaited(_shareIfNew(app));
+  }
+
+  /// The apps already looked for among those shared, this session.
+  final _sharedChecked = <String>{};
+
+  /// Shares the apps at once when [app], in front, is not among those
+  /// shared yet: on Windows, a program without a shortcut (a game run from
+  /// a folder) becomes known only once used, and the parent could not put
+  /// it in a group before the next day's sharing.
+  Future<void> _shareIfNew(String app) async {
+    final log = _log;
+    if (!onWindows || log == null || !_sharedChecked.add(app)) return;
+    if (log.publishedApps().containsKey(app)) return;
+    await _publishApps(log, now: true);
   }
 
   /// Starts or ends the recording of the apps on screen besides the one in

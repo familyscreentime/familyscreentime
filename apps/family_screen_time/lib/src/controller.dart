@@ -1432,11 +1432,46 @@ class AppController extends ChangeNotifier {
   /// other devices (to limit them from here).
   /// The apps the parent can put in groups or limit: the child's, and
   /// the browsers' videos first.
-  Future<List<InstalledApp>> familyApps() async => [
-    InstalledApp(browserVideoApp, s.t('browserVideos')),
-    for (final a in await _childApps())
-      if (a.package != browserVideoApp) a,
-  ];
+  Future<List<InstalledApp>> familyApps() async {
+    final apps = [
+      InstalledApp(browserVideoApp, s.t('browserVideos')),
+      for (final a in await _childApps())
+        if (a.package != browserVideoApp) a,
+    ];
+    final known = {for (final a in apps) a.package};
+    // The apps the child used too, as the usage lists them: a program
+    // without a shortcut (a game run from a folder, say) is shared by its
+    // device only the next day, or not at all.
+    for (final app in await _usedApps()) {
+      if (known.add(app)) {
+        apps.add(InstalledApp(app, family.appNames[app] ?? app));
+      }
+    }
+    return apps;
+  }
+
+  /// The apps the selected child used in the days kept, as their use was
+  /// recorded (system components and home screens left out).
+  Future<Set<String>> _usedApps() async {
+    final child = childId;
+    if (child == null) return const {};
+    try {
+      final since = addDays(dayOf(DateTime.now()), -usageHistoryDays);
+      final excluded = await usageExcluded();
+      return {
+        for (final u in [
+          ...await store.loadUsage(since: since),
+          ...await store.loadImported(since: since),
+        ])
+          if (u.childId == child && u.appId != null)
+            if (usedApp(u.appId!) case final app
+                when !isAwayApp(app) && !excluded.contains(app))
+              app,
+      };
+    } on Object {
+      return const {};
+    }
+  }
 
   Future<List<InstalledApp>> _childApps() async {
     // A parent's own apps are not the child's: on a parent's device, only

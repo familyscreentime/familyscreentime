@@ -29,9 +29,8 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          # 3.50 deprecates package:flutter/material.dart (material_ui):
-          # kept on the version the app is tested with until it moves.
-          flutter-version: 3.47.7
+          # Same version as the release builds (AGP 9.3.1, Gradle 9.5.0).
+          flutter-version: 3.50.2
       - run: flutter pub get
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze

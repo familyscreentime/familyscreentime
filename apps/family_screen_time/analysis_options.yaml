@@ -14,6 +14,11 @@ analyzer:
     - build/**
     - android/**
     - windows/**
+  errors:
+    # Flutter 3.50 deprecates package:flutter/material.dart in favour of
+    # package:material_ui. Silenced until the app moves to material_ui;
+    # remove this line then.
+    deprecated_member_use: ignore
 
 linter:
   # The lint rules applied to this project can be customized in the

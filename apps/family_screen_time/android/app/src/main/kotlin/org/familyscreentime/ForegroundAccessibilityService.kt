@@ -125,6 +125,18 @@ class ForegroundAccessibilityService : AccessibilityService() {
         return if (pkg == "com.android.systemui") null else pkg
     }
 
+    /**
+     * Whether a keyboard is on screen (an input method window). Nothing in
+     * it is read.
+     */
+    fun keyboardShown(): Boolean = try {
+        windows.any {
+            it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD
+        }
+    } catch (e: Exception) {
+        false
+    }
+
     /** Whether [pkg]'s window [cls] is an app's screen, not a keyboard, a toast… */
     private fun likelyApp(pkg: String, cls: String): Boolean {
         if (pkg == packageName || pkg == "com.android.systemui") return false

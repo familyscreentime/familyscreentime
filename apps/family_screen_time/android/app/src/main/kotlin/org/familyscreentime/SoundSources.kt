@@ -23,6 +23,8 @@ internal class SoundSources(
     context: Context,
     /** The app in front now. */
     private val front: () -> String?,
+    /** Whether a keyboard is on screen now. */
+    private val keyboard: () -> Boolean = { false },
 ) {
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val packages = context.packageManager
@@ -33,6 +35,12 @@ internal class SoundSources(
      * restart of the process, say).
      */
     private val started = HashMap<Any, String?>()
+
+    /**
+     * Those of [started] that started with a keyboard on screen: most
+     * likely its key clicks, which some keyboards play as media.
+     */
+    private val typed = HashSet<Any>()
 
     /** Called when a media player starts or stops. */
     var onChange: (() -> Unit)? = null
@@ -54,6 +62,7 @@ internal class SoundSources(
                 )
             } catch (e: Exception) {
                 started.clear()
+                typed.clear()
             }
         }
     }
@@ -62,8 +71,14 @@ internal class SoundSources(
         if (Build.VERSION.SDK_INT < 26) return
         val now = configs.filter { media(it) }.toSet()
         started.keys.retainAll(now)
+        typed.retainAll(now)
         val pkg = front()
-        for (c in now) if (c !in started) started[c] = pkg
+        val keys = now.any { it !in started } && keyboard()
+        for (c in now) {
+            if (c in started) continue
+            started[c] = pkg
+            if (keys) typed.add(c)
+        }
         onChange?.invoke()
     }
 
@@ -93,8 +108,12 @@ internal class SoundSources(
         return if (UNKNOWN in started.values) null else false
     }
 
-    /** Whether media sound plays that started while [pkg] was in front. */
-    fun playsFrom(pkg: String): Boolean = Build.VERSION.SDK_INT >= 26 && pkg in started.values
+    /**
+     * Whether media sound plays that started while [pkg] was in front,
+     * with no keyboard on screen (see [typed]).
+     */
+    fun playsFrom(pkg: String): Boolean = Build.VERSION.SDK_INT >= 26 &&
+        started.any { (c, p) -> p == pkg && c !in typed }
 
     private fun musicApp(pkg: String): Boolean = Build.VERSION.SDK_INT >= 26 && try {
         packages.getApplicationInfo(pkg, 0).category == ApplicationInfo.CATEGORY_AUDIO

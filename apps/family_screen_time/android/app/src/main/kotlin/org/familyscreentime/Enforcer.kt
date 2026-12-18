@@ -89,7 +89,11 @@ internal object Enforcer {
             },
             onVeilEnd = { done -> veilEnd(done) },
         )
-        soundSources = SoundSources(app) { lastForeground }
+        soundSources = SoundSources(
+            app,
+            front = { lastForeground },
+            keyboard = { ForegroundAccessibilityService.instance?.keyboardShown() == true },
+        )
         soundSources.onChange = { keepSilent() }
         browserWatch = BrowserWatch(
             app,
@@ -104,6 +108,7 @@ internal object Enforcer {
                 )
             },
             startedIn = { pkg -> soundSources.playsFrom(pkg) },
+            keyboard = { ForegroundAccessibilityService.instance?.keyboardShown() == true },
         )
         volume = VolumeGuard(app)
         Shared.createChannels(app)

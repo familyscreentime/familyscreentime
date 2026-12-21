@@ -28,11 +28,18 @@ class BlockOverlay(private val context: Context) {
     private var title: TextView? = null
     private var message: TextView? = null
 
-    /** False when no overlay layer is available. */
-    fun show(title: String, message: String, ok: String, open: String): Boolean {
-        if (view != null && OverlayHost.current(context)?.context === target?.context) {
+    /**
+     * False when no overlay layer is available. [opaque]: nothing shows
+     * through, for a blocked app's window that stays on screen (a floating
+     * video); otherwise the home screen is dimmed. Once opaque, it stays so
+     * until dismissed.
+     */
+    fun show(title: String, message: String, ok: String, open: String, opaque: Boolean = false): Boolean {
+        val shown = view
+        if (shown != null && OverlayHost.current(context)?.context === target?.context) {
             this.title?.text = title
             this.message?.text = message
+            if (opaque) shown.setBackgroundColor(OPAQUE)
             return true
         }
         hide()
@@ -81,7 +88,7 @@ class BlockOverlay(private val context: Context) {
             addView(openButton, LinearLayout.LayoutParams(match, wrap))
         }
         val root = FrameLayout(c).apply {
-            setBackgroundColor(Color.argb(170, 0, 0, 0))
+            setBackgroundColor(if (opaque) OPAQUE else DIM)
             // Touches around the card are swallowed, not passed below.
             isClickable = true
             addView(
@@ -123,6 +130,9 @@ class BlockOverlay(private val context: Context) {
     }
 
     companion object {
+        private val DIM = Color.argb(170, 0, 0, 0)
+        private val OPAQUE = Color.rgb(12, 16, 28)
+
         fun openApp(context: Context) {
             try {
                 context.startActivity(

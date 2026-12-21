@@ -107,6 +107,27 @@ class ForegroundAccessibilityService : AccessibilityService() {
     }
 
     /**
+     * Whether [pkg] still has a window of some size on screen (in front,
+     * floating, in a pop-up or split-screen window). Only package names and
+     * window bounds are read.
+     */
+    fun showsWindowOf(pkg: String): Boolean {
+        val list = try {
+            windows
+        } catch (e: Exception) {
+            return false
+        }
+        val bounds = android.graphics.Rect()
+        for (w in list) {
+            if (w.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) continue
+            if (w.root?.packageName?.toString() != pkg) continue
+            w.getBoundsInScreen(bounds)
+            if (!bounds.isEmpty) return true
+        }
+        return false
+    }
+
+    /**
      * The app whose window has the focus: the one the child uses, whatever
      * window changes were missed or misread. Null when no app window has
      * it (notification shade, lock screen…). Only the package name is read.

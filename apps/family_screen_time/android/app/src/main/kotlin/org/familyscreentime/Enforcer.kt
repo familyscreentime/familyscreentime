@@ -372,6 +372,7 @@ internal object Enforcer {
             "block" -> block(data)
             "unblock" -> {
                 recentBlocks.clear()
+                stubborn.clear()
                 BlockActivity.dismiss()
                 blockNotice.hide()
             }
@@ -464,15 +465,13 @@ internal object Enforcer {
             "Block $app: ${data.getString("title")}" +
                 if (ForegroundAccessibilityService.instance == null) " (no accessibility)" else "",
         )
-        if (app != null) recentBlocks[app] = SystemClock.elapsedRealtime() to Bundle(data)
-        val title = data.getString("title") ?: ""
-        val message = data.getString("message") ?: ""
-        val closed = data.getString("closed")
-        val text = if (closed != null && app != null) {
-            "$message\n${closed.replace("{app}", appLabel(app))}"
-        } else {
-            message
+        if (app != null) {
+            recentBlocks[app] = SystemClock.elapsedRealtime() to Bundle(data)
+            // Its window may stay on screen all the same: looked at again.
+            watchWindows()
         }
+        val title = data.getString("title") ?: ""
+        val text = noticeText(data, app)
         val ok = data.getString("ok") ?: "OK"
         val home = data.getString("home") ?: "OK"
         val open = data.getString("open") ?: "Family Screen Time"
@@ -524,6 +523,86 @@ internal object Enforcer {
         } catch (e: Exception) {
             warn(title, text)
         }
+    }
+
+    /** The block notice's text: why, and that [app] was closed. */
+    private fun noticeText(data: Bundle, app: String?): String {
+        val message = data.getString("message") ?: ""
+        val closed = data.getString("closed")
+        return if (closed != null && app != null) {
+            "$message\n${closed.replace("{app}", appLabel(app))}"
+        } else {
+            message
+        }
+    }
+
+    private var windowWatchPending = false
+
+    /** Blocked apps whose window would not go, as last seen (see [stubbornWindows]). */
+    private val stubborn = HashSet<String>()
+
+    /** Looks shortly whether the windows of the apps just blocked went. */
+    private fun watchWindows() {
+        if (windowWatchPending) return
+        windowWatchPending = true
+        main.postDelayed(windowWatch, WINDOW_WATCH_MS)
+    }
+
+    private val windowWatch = Runnable {
+        windowWatchPending = false
+        if (stubbornWindows()) watchWindows()
+    }
+
+    /**
+     * The windows of the apps the monitor blocked a moment ago that are
+     * still on screen beside the one in front: a floating video window
+     * Android would not dismiss, a pop-up or split-screen window, which
+     * going home does not close. The block notice then covers the screen,
+     * opaque, so that the video cannot be watched through it, and what
+     * plays is paused; again each time it plays again. Whether one is
+     * still there, to look again shortly.
+     *
+     * The monitor says it again at each evaluation (at least every 30 s)
+     * while the app has no time left: a block older than [FRESH_BLOCK_MS]
+     * no longer counts (time given since, or the monitor away).
+     */
+    private fun stubbornWindows(): Boolean {
+        val accessibility = ForegroundAccessibilityService.instance
+        if (accessibility == null || !screenOn || phoneCall || ProtectionGuard.allowed()) {
+            stubborn.clear()
+            return false
+        }
+        val now = SystemClock.elapsedRealtime()
+        val seen = HashSet<String>()
+        for ((pkg, block) in recentBlocks.toList()) {
+            val (at, data) = block
+            // In front: the monitor's block screen deals with it.
+            if (now - at > FRESH_BLOCK_MS || pkg == lastForeground) continue
+            if (!accessibility.showsWindowOf(pkg)) continue
+            seen.add(pkg)
+            accessibility.closePictureInPicture { it == pkg }
+            val first = pkg !in stubborn
+            if (first) Diag.w("Window of $pkg still on screen after its block")
+            // Android does not say which app plays: whatever plays is
+            // paused while the window stays (music too, until it is closed).
+            val playing = audio().isMusicActive
+            if (playing) pauseMedia()
+            if ((first || playing) && !deviceLocked) {
+                val title = data.getString("title") ?: ""
+                val text = noticeText(data, pkg)
+                val shown = blockNotice.show(
+                    title,
+                    text,
+                    data.getString("ok") ?: "OK",
+                    data.getString("open") ?: "Family Screen Time",
+                    opaque = true,
+                )
+                if (!shown) warn(title, text)
+            }
+        }
+        stubborn.retainAll(seen)
+        stubborn.addAll(seen)
+        return seen.isNotEmpty()
     }
 
     /** Closes [pkg]'s floating video window, if it has one. */
@@ -896,6 +975,15 @@ internal object Enforcer {
 
     /** How long after a block a floating video window of the app is closed. */
     private const val PIP_WATCH_MS = 10 * 60 * 1000L
+
+    /**
+     * When to look whether a blocked app's window went: after the
+     * floating window checks ([PIP_CHECKS_MS]), then as often while it stays.
+     */
+    private const val WINDOW_WATCH_MS = 3_500L
+
+    /** How long a block from the monitor counts for a window that stays. */
+    private const val FRESH_BLOCK_MS = 45_000L
     private const val TAG = "FamilyScreenTime"
     private const val SAFETY_POLL_MS = 1_000L
 

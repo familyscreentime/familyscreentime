@@ -7,9 +7,9 @@ import 'package:family_screen_time/src/sync/family_sync.dart';
 import 'package:family_screen_time/src/sync/receipts.dart';
 import 'package:family_screen_time/src/ui/devices_screen.dart';
 import 'package:family_screen_time/src/ui/parent_device_home.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:screentime_sync/screentime_sync.dart';
 
 void main() {

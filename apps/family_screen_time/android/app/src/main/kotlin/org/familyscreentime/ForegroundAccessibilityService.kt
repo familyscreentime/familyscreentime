@@ -107,24 +107,24 @@ class ForegroundAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * Whether [pkg] still has a window of some size on screen (in front,
-     * floating, in a pop-up or split-screen window). Only package names and
-     * window bounds are read.
+     * Where [pkg] still has a window of some size on screen (in front,
+     * floating, in a pop-up or split-screen window), in screen coordinates;
+     * `null` when it has none. Only package names and window bounds are read.
      */
-    fun showsWindowOf(pkg: String): Boolean {
+    fun windowBoundsOf(pkg: String): android.graphics.Rect? {
         val list = try {
             windows
         } catch (e: Exception) {
-            return false
+            return null
         }
-        val bounds = android.graphics.Rect()
         for (w in list) {
             if (w.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) continue
             if (w.root?.packageName?.toString() != pkg) continue
+            val bounds = android.graphics.Rect()
             w.getBoundsInScreen(bounds)
-            if (!bounds.isEmpty) return true
+            if (!bounds.isEmpty) return bounds
         }
-        return false
+        return null
     }
 
     /**

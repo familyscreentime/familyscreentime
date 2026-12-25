@@ -65,6 +65,7 @@ internal object Enforcer {
 
     /** Apps blocked lately, with the notice shown, for while the monitor is away. */
     private val recentBlocks = HashMap<String, Pair<Long, Bundle>>()
+    private const val MEMORY_LOG_MS = 20_000L
     private const val RECENT_BLOCK_MS = 3 * 60 * 60 * 1000L
 
     private var started = false
@@ -331,13 +332,34 @@ internal object Enforcer {
     fun monitorConnected(messenger: Messenger) {
         monitor = messenger
         Diag.i("Monitor connected")
+        main.removeCallbacks(restartMonitor)
+        restarts.connected(SystemClock.elapsedRealtime())
+        MonitorHold.hold(app)
+        main.removeCallbacks(memoryLog)
+        main.postDelayed(memoryLog, MEMORY_LOG_MS)
         sendStatus()
     }
 
     fun monitorGone() {
         monitor = null
         Diag.w("Monitor gone")
+        if (!Health.monitorWanted(app)) return
+        // Android starts it again too, but later each time it stops it
+        // (up to minutes): asked at once here, nothing is missed meanwhile.
+        main.removeCallbacks(restartMonitor)
+        main.postDelayed(restartMonitor, restarts.gone(SystemClock.elapsedRealtime()))
+        // Memory is short: this process may be the next to go.
+        Watchdog.soon(app, Watchdog.BOTH_GONE_MS)
     }
+
+    private val restarts = RestartDelay()
+
+    private val restartMonitor = Runnable {
+        if (monitor == null && Health.monitorWanted(app)) MonitorService.start(app)
+    }
+
+    /** This process's memory and rank, in the diagnostic log. */
+    private val memoryLog = Runnable { Health.logMemory() }
 
     val monitorConnected: Boolean get() = monitor != null
 

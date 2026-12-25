@@ -69,9 +69,10 @@ class PlatformBridge(
             "appInfo" -> {
                 val packages = call.argument<List<String>>("packages") ?: emptyList()
                 val size = call.argument<Int>("size")
+                val icons = call.argument<Boolean>("icons") ?: true
                 // Drawing icons takes a moment: off the main thread.
                 worker.execute {
-                    val info = appInfo(packages, size)
+                    val info = appInfo(packages, size, icons)
                     main.post { result.success(info) }
                 }
             }
@@ -333,9 +334,14 @@ class PlatformBridge(
 
     /**
      * Names and icons (PNG) of the given packages. Packages that are not
-     * installed, or not visible to this app, are left out.
+     * installed, or not visible to this app, are left out. Without [icons],
+     * names only.
      */
-    private fun appInfo(packages: List<String>, iconSize: Int? = null): Map<String, Map<String, Any>> {
+    private fun appInfo(
+        packages: List<String>,
+        iconSize: Int? = null,
+        icons: Boolean = true,
+    ): Map<String, Map<String, Any>> {
         val pm = context.packageManager
         // A given size in pixels (icons shared with the family's devices
         // are kept small), or 48 dp.
@@ -346,6 +352,10 @@ class PlatformBridge(
             try {
                 @Suppress("DEPRECATION")
                 val info = pm.getApplicationInfo(pkg, 0)
+                if (!icons) {
+                    out[pkg] = mapOf("label" to pm.getApplicationLabel(info).toString())
+                    continue
+                }
                 val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
                 val drawable = pm.getApplicationIcon(info)
                 drawable.setBounds(0, 0, size, size)

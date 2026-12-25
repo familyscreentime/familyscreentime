@@ -106,6 +106,21 @@ object Health {
         return true
     }
 
+    /**
+     * This process's rank among those Android stops when memory runs short
+     * (`oom_score_adj`: 0 for the app in front, 100 for what is visible,
+     * 200 for a foreground service, 900 for an app left; the highest go
+     * first), and the memory it takes, for the logs.
+     */
+    fun logMemory() {
+        val rank = try {
+            java.io.File("/proc/self/oom_score_adj").readText().trim()
+        } catch (e: Exception) {
+            "unknown"
+        }
+        Diag.i("Memory: rank $rank, ${android.os.Debug.getPss() / 1024} MB")
+    }
+
     /** Why the app's last processes ended (Android 11+), one line each. */
     fun exitReasons(context: Context, count: Int): List<String> {
         if (Build.VERSION.SDK_INT < 30) return emptyList()
@@ -160,6 +175,9 @@ class Watchdog : JobService() {
         private const val SOON_ID = 7302
         private const val PERIOD_MS = 15 * 60 * 1000L
 
+        /** How long after one process went [soon] checks on both. */
+        const val BOTH_GONE_MS = 20_000L
+
         fun schedule(context: Context) {
             val jobs = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
             if (jobs.getPendingJob(JOB_ID) != null) return
@@ -174,12 +192,16 @@ class Watchdog : JobService() {
             }
         }
 
-        /** Starts the monitor again in a few seconds, once. */
-        fun soon(context: Context) {
+        /**
+         * Starts the monitor again in a few seconds, once. The job outlives
+         * this process: starting it brings back both processes, and the
+         * accessibility service with them.
+         */
+        fun soon(context: Context, delayMs: Long = 3_000) {
             val jobs = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
             val job = JobInfo.Builder(SOON_ID, ComponentName(context, Watchdog::class.java))
-                .setMinimumLatency(3_000)
-                .setOverrideDeadline(15_000)
+                .setMinimumLatency(delayMs)
+                .setOverrideDeadline(delayMs + 12_000)
                 .build()
             try {
                 jobs.schedule(job)

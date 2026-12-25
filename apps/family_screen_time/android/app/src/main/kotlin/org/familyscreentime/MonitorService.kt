@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.ServiceConnection
 import android.content.pm.ServiceInfo
+import android.os.Binder
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -31,7 +32,8 @@ import io.flutter.plugin.common.MethodChannel
  * the screen's state, and passes what it decides to the main process's
  * [Enforcer], which shows it. Android may stop this process when memory
  * runs short: the main one keeps detecting and blocking meanwhile, and the
- * monitor, started again, takes up where it was.
+ * monitor, started again, takes up where it was. The main process binds
+ * this service to have it stopped less often (see [MonitorHold]).
  */
 class MonitorService : Service(), MethodChannel.MethodCallHandler {
 
@@ -83,6 +85,10 @@ class MonitorService : Service(), MethodChannel.MethodCallHandler {
             enforcer = null
             accessibilityRuns = false
             Diag.w("Main process gone")
+            // Memory is short: this process may be the next to go.
+            if (Health.monitorWanted(this@MonitorService)) {
+                Watchdog.soon(this@MonitorService, Watchdog.BOTH_GONE_MS)
+            }
         }
 
         override fun onBindingDied(name: ComponentName?) {
@@ -224,7 +230,18 @@ class MonitorService : Service(), MethodChannel.MethodCallHandler {
         }
     }
 
-    override fun onBind(intent: Intent?): IBinder? = null
+    /** Nothing goes through this binding: it only raises this process (see [MonitorHold]). */
+    private val held = Binder()
+
+    override fun onBind(intent: Intent?): IBinder = held
+
+    /** This process's memory and rank, in the diagnostic log. */
+    private val memoryLog = object : Runnable {
+        override fun run() {
+            Health.logMemory()
+            main.postDelayed(this, MEMORY_LOG_MS)
+        }
+    }
 
     /** Since when the accessibility service is ticked but stopped (0: it runs). */
     private var stoppedSince = 0L
@@ -307,6 +324,7 @@ class MonitorService : Service(), MethodChannel.MethodCallHandler {
         bind()
         startEngine()
         main.postDelayed(poller, POLL_MS)
+        main.postDelayed(memoryLog, MEMORY_FIRST_MS)
         if (Health.monitorWanted(this)) Watchdog.schedule(this)
     }
 
@@ -330,6 +348,7 @@ class MonitorService : Service(), MethodChannel.MethodCallHandler {
         Diag.w("Monitor stopped")
         instance = null
         main.removeCallbacks(poller)
+        main.removeCallbacks(memoryLog)
         main.removeCallbacks(appsChanged)
         unregisterReceiver(screenReceiver)
         unregisterReceiver(packageReceiver)
@@ -493,6 +512,10 @@ class MonitorService : Service(), MethodChannel.MethodCallHandler {
         private const val TAG = "FamilyScreenTime"
         private const val STOPPED_GRACE_MS = 60_000L
         private const val POLL_MS = 3_000L
+
+        /** Once started and settled, then every half hour. */
+        private const val MEMORY_FIRST_MS = 20_000L
+        private const val MEMORY_LOG_MS = 30 * 60 * 1000L
 
         /** The monitor, in its own process only. */
         @Volatile

@@ -431,7 +431,7 @@ class Monitor {
     final packages = singleAppTargets(_family.state.rules);
     if (packages.isEmpty) return;
     try {
-      final info = await const PlatformApi().appInfo(packages);
+      final info = await const PlatformApi().appInfo(packages, icons: false);
       // Apps installed only on the family's other devices.
       final shared = _log?.sharedApps(
         packages.where((p) => !info.containsKey(p)),
@@ -1255,7 +1255,10 @@ class Monitor {
     final key = apps.join('|');
     if (key != _installedAsked) {
       try {
-        _installed = (await const PlatformApi().appInfo(apps)).keys.toSet();
+        _installed = (await const PlatformApi().appInfo(
+          apps,
+          icons: false,
+        )).keys.toSet();
         _installedAsked = key;
       } on Object {
         return apps;

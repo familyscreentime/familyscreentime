@@ -848,6 +848,7 @@ internal object Enforcer {
      */
     private fun warn(title: String, text: String, until: Long? = null, eyeBreak: Boolean = false) {
         val shown = banner.show(title, text)
+        Diag.i("Warning ${if (shown) "on screen" else "as a notification"}: $title")
         val builder = Shared.builder(app, if (shown) Shared.SHOWN_WARNING_CHANNEL else Shared.WARNING_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle(title)

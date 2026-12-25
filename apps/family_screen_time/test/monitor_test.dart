@@ -908,6 +908,20 @@ void main() {
       expect(warnings(), ['Temps dépassé : fermeture dans 8 min']);
     });
 
+    test('no eye break during grace: the time to finish is kept', () async {
+      if (!todayOnly) return markTestSkipped('too close to midnight');
+      // More than 20 minutes in a row: an eye break is due as well.
+      await prepare(usedMinutes: 32);
+      await send('foreground', {'package': 'minecraft'});
+      expect(warnings(), ['Temps dépassé : fermeture dans 8 min']);
+      expect(calls.where((c) => c.method == 'eyeNotice'), isEmpty);
+      await send('eyeBreak', {'action': 'now'});
+      expect(calls.where((c) => c.method == 'eyeVeil'), isEmpty);
+      await Future<void>.delayed(const Duration(seconds: 6));
+      await send('reload', null);
+      expect(calls.where((c) => c.method == 'block'), isEmpty);
+    });
+
     test('grace is only for the app in use when time ran out', () async {
       if (!todayOnly) return markTestSkipped('too close to midnight');
       await prepare(usedMinutes: 32);

@@ -386,6 +386,8 @@ class PlatformBridge(
         var pausedAt: Long? = null
         var interactive = true
         var unlocked = true
+        // Whether the events have come to [from] yet.
+        var reached = false
 
         fun stop(end: Long) {
             val pkg = current
@@ -406,15 +408,33 @@ class PlatformBridge(
         while (events.hasNextEvent()) {
             events.getNextEvent(e)
             val t = e.timeStamp
-            // Before [from]: only the state of the screen.
+            // Before [from]: the state of the screen, and the app in front.
+            // One opened before [from] and still in use sends no event
+            // after it: its use would be missed.
             if (t < from) {
+                @Suppress("DEPRECATION")
                 when (e.eventType) {
+                    UsageEvents.Event.MOVE_TO_FOREGROUND -> {
+                        current = e.packageName
+                        pausedAt = null
+                    }
+                    UsageEvents.Event.MOVE_TO_BACKGROUND -> {
+                        if (e.packageName == current) pausedAt = t
+                    }
+                    DEVICE_SHUTDOWN -> {
+                        current = null
+                        pausedAt = null
+                    }
                     SCREEN_INTERACTIVE -> interactive = true
                     SCREEN_NON_INTERACTIVE -> interactive = false
                     KEYGUARD_SHOWN -> unlocked = false
                     KEYGUARD_HIDDEN -> unlocked = true
                 }
                 continue
+            }
+            if (!reached) {
+                reached = true
+                if (pausedAt == null) resume(from)
             }
             @Suppress("DEPRECATION")
             when (e.eventType) {
@@ -445,6 +465,8 @@ class PlatformBridge(
                 }
             }
         }
+        // Nothing happened since [from]: the app in front stayed there.
+        if (!reached && pausedAt == null) resume(from)
         // Use still going on: up to the last pause, or not at all.
         val paused = pausedAt
         if (paused != null) stop(paused) else if (closeOpen) stop(to)

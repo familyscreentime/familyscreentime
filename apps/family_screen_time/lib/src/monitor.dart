@@ -1041,7 +1041,12 @@ class Monitor {
       policy: policy,
       stretchStart: _eyeStretch(usage, settings, policy, now),
       now: now,
-      blockSoon: left != null && left <= eyeBlockSoon,
+      // In grace, the block comes next whatever the time left: the break
+      // would hide the warning, and its veil would end the grace (only for
+      // an app used without a pause).
+      blockSoon:
+          d.reason == Reason.gracePeriod ||
+          (left != null && left <= eyeBlockSoon),
     );
     switch (step.kind) {
       case EyeStepKind.none:

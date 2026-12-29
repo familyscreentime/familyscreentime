@@ -1026,10 +1026,18 @@ class AppController extends ChangeNotifier {
     ),
   );
 
-  /// Whether restrictions are lifted for the child on [now]'s day.
+  /// Whether every restriction is lifted for the child on [now]'s day.
   bool dayUnlocked(DateTime now) => family.state.dayUnlocks.any(
-    (u) => u.childId == childId && u.coversDay(now),
+    (u) => u.childId == childId && u.appTarget == null && u.coversDay(now),
   );
+
+  /// Whether only total screen time is lifted for the child on [now]'s day:
+  /// the limits of groups and apps still apply.
+  bool totalUnlocked(DateTime now) =>
+      !dayUnlocked(now) &&
+      family.state.dayUnlocks.any(
+        (u) => u.childId == childId && u.appTarget != null && u.coversDay(now),
+      );
 
   /// Lifts (or restores) every restriction until midnight, for the child
   /// shown or [forChild].

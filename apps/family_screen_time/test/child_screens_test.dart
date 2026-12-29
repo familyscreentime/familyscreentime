@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:family_screen_time/src/app.dart';
+import 'package:family_screen_time/src/children_glance.dart';
 import 'package:family_screen_time/src/controller.dart';
 import 'package:family_screen_time/src/store.dart';
 import 'package:family_screen_time/src/ui/child_home.dart';
@@ -339,6 +340,25 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: ChildHome(controller: c)));
     await settle(tester, find.text('Aucune limite aujourd\'hui'));
     expect(find.text('Aucune limite aujourd\'hui'), findsOneWidget);
+    expect(find.text('Verrouiller'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('only total screen time lifted: said so, not "no limits"', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    final c = controller(const [
+      Rule(id: 'all', childId: 'emma', dailyQuota: Duration.zero),
+    ]);
+    // No time at all today: unlocked until midnight.
+    await tester.runAsync(() => c.unlockChild('emma'));
+    await tester.pumpWidget(MaterialApp(home: ChildHome(controller: c)));
+    await settle(tester, find.text('Temps total déverrouillé'));
+    expect(find.text('Temps total déverrouillé'), findsOneWidget);
+    expect(find.text('Aucune limite aujourd\'hui'), findsNothing);
     expect(find.text('Verrouiller'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });

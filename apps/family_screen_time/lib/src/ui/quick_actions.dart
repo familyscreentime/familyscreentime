@@ -115,6 +115,16 @@ class QuickActions extends StatelessWidget {
                 child: Text(s.t('openEarlyClose')),
               ),
             ),
+          // Lifted from the parent's home: total screen time only.
+          if (c.totalUnlocked(now))
+            ListTile(
+              leading: const Icon(Icons.lock_open),
+              title: Text(s.t('totalUnlockedActive')),
+              trailing: TextButton(
+                onPressed: () => c.setDayUnlocked(false, now: clock()),
+                child: Text(s.t('relock')),
+              ),
+            ),
           SwitchListTile(
             secondary: const Icon(Icons.lock_open),
             title: Text(s.t('unlockDay')),

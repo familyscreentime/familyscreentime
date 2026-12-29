@@ -98,6 +98,77 @@ void main() {
     expect(p.family.state.hoursUnlocks, isEmpty);
   });
 
+  group('only total screen time is unlocked', () {
+    final everyDay = WeeklySchedule({
+      for (var d = 1; d <= 7; d++) d: const [TimeRange.hm(18, 0, 19, 0)],
+    });
+    FamilyData withGames({List<TemporaryBlock> blocks = const []}) {
+      final f = family(blocks: blocks);
+      return f.copyWith(
+        config: const FamilyConfig(
+          appGroups: {
+            'games': {'minecraft'},
+          },
+        ),
+        state: f.state.copyWith(
+          rules: [
+            hours,
+            Rule(
+              id: 'g',
+              childId: 'emma',
+              appTarget: const AppTarget.group('games'),
+              schedule: everyDay,
+            ),
+          ],
+        ),
+      );
+    }
+
+    Decision games(FamilyData f, DateTime now) => RuleEngine(f.config).evaluate(
+      f.state,
+      childId: 'emma',
+      deviceId: 'tablet',
+      appId: 'minecraft',
+      now: now,
+    );
+
+    test('hours opened early: not those of the games', () {
+      final p = plan(withGames(), at(12));
+      expect(p.until, at(20));
+      expect(p.family.state.hoursUnlocks.single.ruleId, 'hours');
+      expect(locked(p.family, at(12)), isFalse);
+      expect(games(p.family, at(12)).ruleId, 'g');
+    });
+
+    test('no range left today: the games stay closed', () {
+      final p = plan(withGames(), at(21));
+      expect(p.until, DateTime(2026, 10, 29));
+      expect(p.family.state.dayUnlocks.single.appTarget, const AppTarget.all());
+      expect(locked(p.family, at(21)), isFalse);
+      expect(games(p.family, at(21)).reason, Reason.outsideSchedule);
+    });
+
+    test('a block on the games stays', () {
+      final p = plan(
+        withGames(
+          blocks: [
+            TemporaryBlock(
+              id: 'b',
+              childId: 'emma',
+              appTarget: const AppTarget.group('games'),
+              from: at(17),
+            ),
+            TemporaryBlock(id: 'c', childId: 'emma', from: at(17)),
+          ],
+        ),
+        at(18, 30),
+      );
+      expect(p.until, isNull);
+      expect(locked(p.family, at(18, 30)), isFalse);
+      expect(games(p.family, at(18, 30)).reason, Reason.temporaryBlock);
+    });
+  });
+
   test('time today: in total and for each group with a time limit', () {
     final family = FamilyData(
       children: const [Child(id: 'emma', name: 'Emma')],

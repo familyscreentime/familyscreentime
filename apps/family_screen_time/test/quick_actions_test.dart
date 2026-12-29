@@ -109,6 +109,28 @@ void main() {
       expect(check(c, now).reason, Reason.withinLimits);
     });
 
+    test('only total screen time lifted: not "restrictions lifted"', () async {
+      final c = controller(
+        state: FamilyState(
+          rules: [games],
+          dayUnlocks: [
+            DayUnlock(
+              id: 'u',
+              childId: 'emma',
+              day: now,
+              appTarget: const AppTarget.all(),
+            ),
+          ],
+        ),
+      );
+      expect(c.dayUnlocked(now), isFalse);
+      expect(c.totalUnlocked(now), isTrue);
+      expect(check(c, now).reason, Reason.withinLimits);
+      await c.setDayUnlocked(false, now: now);
+      expect(c.totalUnlocked(now), isFalse);
+      expect(c.family.state.dayUnlocks, isEmpty);
+    });
+
     test('a block holds until its end or until lifted', () async {
       final c = controller();
       await c.blockNow(

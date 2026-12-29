@@ -100,13 +100,22 @@ class TemporaryBlock {
 
 /// Restrictions (schedules, quotas, breaks) lifted until midnight.
 /// Usage is still recorded but produces no overrun.
+///
+/// With [appTarget], only the child's rules with exactly that app target
+/// are lifted ("All": total screen time, its hours included); the others
+/// still apply. Without it, every rule is.
 class DayUnlock {
   final String id;
   final String childId;
   final DateTime day;
+  final AppTarget? appTarget;
 
-  DayUnlock({required this.id, required this.childId, required DateTime day})
-    : day = dayOf(day);
+  DayUnlock({
+    required this.id,
+    required this.childId,
+    required DateTime day,
+    this.appTarget,
+  }) : day = dayOf(day);
 
   bool coversDay(DateTime t) => sameDay(day, t);
 }

@@ -79,6 +79,96 @@ void main() {
       expect(check(state, at(6, 22)).reason, Reason.outsideSchedule);
     });
 
+    test('total screen time unlocked: groups keep their limits', () {
+      final state = FamilyState(
+        rules: [
+          Rule(
+            id: 'total',
+            childId: child,
+            schedule: WeeklySchedule.everyDay([TimeRange.hm(8, 0, 20, 0)]),
+            dailyQuota: min(60),
+          ),
+          Rule(
+            id: 'games',
+            childId: child,
+            appTarget: const AppTarget.group('games'),
+            dailyQuota: min(30),
+          ),
+          Rule(
+            id: 'video',
+            childId: child,
+            appTarget: const AppTarget.group('video'),
+            schedule: WeeklySchedule.everyDay([TimeRange.hm(8, 0, 20, 0)]),
+          ),
+        ],
+        usage: [
+          use(tablet, 'minecraft', at(5, 9), 20),
+          use(tablet, 'paint', at(5, 10), 70),
+        ],
+        dayUnlocks: [
+          DayUnlock(
+            id: 'u',
+            childId: child,
+            day: at(5, 0),
+            appTarget: const AppTarget.all(),
+          ),
+        ],
+      );
+      // Only total screen time limits it: open until midnight.
+      final paint = check(state, at(5, 22), app: 'paint');
+      expect(paint.reason, Reason.dayUnlocked);
+      expect(paint.until, at(6, 0));
+      // The games: what their own limit leaves, then nothing.
+      final games = check(state, at(5, 22));
+      expect(games.reason, Reason.withinLimits);
+      expect(games.remaining, min(10));
+      expect(games.ruleId, 'games');
+      final played = state.copyWith(
+        usage: [...state.usage, use(tablet, 'roblox', at(5, 21), 10)],
+      );
+      expect(check(played, at(5, 22)).reason, Reason.quotaExhausted);
+      // The videos: outside their own hours.
+      final video = check(state, at(5, 22), app: 'youtube');
+      expect(video.reason, Reason.outsideSchedule);
+      expect(video.ruleId, 'video');
+      // The next day, total screen time is limited again.
+      expect(
+        check(state, at(6, 22), app: 'paint').reason,
+        Reason.outsideSchedule,
+      );
+    });
+
+    test('total screen time unlocked: only its own overrun is forgiven', () {
+      const total = Rule(
+        id: 'total',
+        childId: child,
+        dailyQuota: Duration(minutes: 30),
+      );
+      const games = Rule(
+        id: 'games',
+        childId: child,
+        appTarget: AppTarget.group('games'),
+        dailyQuota: Duration(minutes: 30),
+      );
+      final state = FamilyState(
+        rules: const [total, games],
+        usage: [use(tablet, 'minecraft', at(5, 9), 45)],
+        dayUnlocks: [
+          DayUnlock(
+            id: 'u',
+            childId: child,
+            day: at(5, 0),
+            appTarget: const AppTarget.all(),
+          ),
+        ],
+      );
+      Duration overrun(Rule r) => RuleEngine(
+        config,
+      ).dailyOverrun(state, r, childId: child, day: at(5, 0));
+      expect(overrun(total), Duration.zero);
+      expect(overrun(games), min(15));
+    });
+
     test('a temporary block wins over a day unlock', () {
       final state = FamilyState(
         dayUnlocks: [DayUnlock(id: 'u', childId: child, day: at(5, 0))],

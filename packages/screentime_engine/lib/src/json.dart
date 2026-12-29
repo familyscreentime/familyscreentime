@@ -368,12 +368,17 @@ Json dayUnlockToJson(DayUnlock u) => {
   'id': u.id,
   'childId': u.childId,
   'day': dayToJson(u.day),
+  // Left out when every rule is lifted, as before 0.34.
+  if (u.appTarget != null) 'appTarget': appTargetToJson(u.appTarget!),
 };
 
 DayUnlock dayUnlockFromJson(Json j) => DayUnlock(
   id: j['id'] as String,
   childId: j['childId'] as String,
   day: dayFromJson(j['day']),
+  appTarget: j['appTarget'] == null
+      ? null
+      : appTargetFromJson(j['appTarget'] as Json),
 );
 
 Json familyBlockToJson(FamilyBlock b) => {

@@ -234,8 +234,9 @@ class _ChildHomeState extends State<ChildHome> with WidgetsBindingObserver {
     final s = c.s;
     final now = DateTime.now();
     final day = c.dayUnlocked(now);
+    final total = c.totalUnlocked(now);
     final early = c.hoursOpenedEarly(now);
-    if (!day && early.isEmpty) return null;
+    if (!day && !total && early.isEmpty) return null;
     final scheme = Theme.of(context).colorScheme;
     final text = TextStyle(color: scheme.onPrimary);
     return Card(
@@ -251,11 +252,18 @@ class _ChildHomeState extends State<ChildHome> with WidgetsBindingObserver {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    s.t(day ? 'liftedDayTitle' : 'liftedHoursTitle'),
+                    s.t(
+                      day
+                          ? 'liftedDayTitle'
+                          : total
+                          ? 'liftedTotalTitle'
+                          : 'liftedHoursTitle',
+                    ),
                     style: Theme.of(context).textTheme.titleMedium
                         ?.copyWith(color: scheme.onPrimary),
                   ),
                   if (day) Text(s.t('liftedDayText'), style: text),
+                  if (total) Text(s.t('liftedTotalText'), style: text),
                   for (final u in early)
                     Text(
                       s.t('liftedHoursText', {
@@ -297,7 +305,9 @@ class _ChildHomeState extends State<ChildHome> with WidgetsBindingObserver {
     c.enterParentMode();
     try {
       final now = DateTime.now();
-      if (c.dayUnlocked(now)) await c.setDayUnlocked(false, now: now);
+      if (c.dayUnlocked(now) || c.totalUnlocked(now)) {
+        await c.setDayUnlocked(false, now: now);
+      }
       for (final u in c.hoursOpenedEarly(now)) {
         await c.closeHoursEarly(u.id, now: now);
       }

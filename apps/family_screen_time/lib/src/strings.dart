@@ -381,6 +381,8 @@ const _texts = <String, Map<String, String>>{
     'bonusOneDevice': 'un appareil',
     'bonusWhere': 'Sur',
     'bonusWhereHint': 'Ce temps ne vaut que sur cet appareil : les autres restent comme ils sont.',
+    'totalUnlockedActive':
+        'Temps total d\'utilisation : déverrouillé jusqu\'à minuit',
     'unlockDay': 'Lever les restrictions aujourd\'hui',
     'unlockDayHint': 'Horaires et limites suspendus jusqu\'à minuit. Le temps reste compté dans les statistiques.',
     'blockAction': 'Bloquer maintenant',
@@ -530,6 +532,9 @@ const _texts = <String, Map<String, String>>{
     'appClosedHint': 'L\'appli est fermée en dehors des horaires. Un parent peut l\'ouvrir avec son code.',
     'liftedDayTitle': 'Aucune limite aujourd\'hui',
     'liftedDayText': 'Un parent a levé les restrictions jusqu\'à minuit.',
+    'liftedTotalTitle': 'Temps total déverrouillé',
+    'liftedTotalText':
+        'Jusqu\'à minuit. Les limites des groupes et des applis s\'appliquent.',
     'liftedHoursTitle': 'Horaires ouverts en avance',
     'liftedHoursText':
         '{label} : jusqu\'à {time}. Les limites de temps s\'appliquent.',
@@ -1125,6 +1130,7 @@ const _texts = <String, Map<String, String>>{
     'bonusOneDevice': 'één toestel',
     'bonusWhere': 'Op',
     'bonusWhereHint': 'Deze tijd geldt alleen op dit toestel: de andere blijven zoals ze zijn.',
+    'totalUnlockedActive': 'Totale schermtijd: ontgrendeld tot middernacht',
     'unlockDay': 'Beperkingen vandaag opheffen',
     'unlockDayHint': 'Tijden en limieten opgeschort tot middernacht. De tijd telt nog mee in de statistieken.',
     'blockAction': 'Nu blokkeren',
@@ -1274,6 +1280,9 @@ const _texts = <String, Map<String, String>>{
     'liftedDayTitle': 'Vandaag geen limieten',
     'liftedDayText':
         'Een ouder heeft de beperkingen tot middernacht opgeheven.',
+    'liftedTotalTitle': 'Totale schermtijd ontgrendeld',
+    'liftedTotalText':
+        'Tot middernacht. De limieten van groepen en apps gelden wel.',
     'liftedHoursTitle': 'Tijden vroeger geopend',
     'liftedHoursText': '{label}: tot {time}. De tijdslimieten gelden wel.',
     'relock': 'Vergrendelen',
@@ -1869,6 +1878,7 @@ const _texts = <String, Map<String, String>>{
     'bonusWhere': 'On',
     'bonusWhereHint':
         'This time only counts on that device: the others stay as they are.',
+    'totalUnlockedActive': 'Total screen time: unlocked until midnight',
     'unlockDay': 'Lift restrictions today',
     'unlockDayHint': 'Hours and limits suspended until midnight. The time still counts in the statistics.',
     'blockAction': 'Block now',
@@ -2017,6 +2027,9 @@ const _texts = <String, Map<String, String>>{
     'appClosedHint': 'The app is closed outside the hours. A parent can open it with their code.',
     'liftedDayTitle': 'No limits today',
     'liftedDayText': 'A parent lifted the restrictions until midnight.',
+    'liftedTotalTitle': 'Total screen time unlocked',
+    'liftedTotalText':
+        'Until midnight. The limits of groups and apps still apply.',
     'liftedHoursTitle': 'Hours opened early',
     'liftedHoursText': '{label}: until {time}. Time limits still apply.',
     'relock': 'Lock',

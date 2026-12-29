@@ -55,9 +55,9 @@ if (!d.allowed) {
 1. "Always allowed" app or system component: allowed.
 2. Active family block: blocked.
 3. Temporary block on the app, the device or the child: blocked.
-4. Day unlocked: allowed until midnight.
+4. Day unlocked for every rule: allowed until midnight.
 5. Pick today's profile (holidays, then custom, then normal) and the
-   applicable rules. No rule: allowed.
+   applicable rules, minus those lifted for the day. No rule: allowed.
 6. Outside a rule's time ranges: blocked.
 7. Mandatory break in progress: blocked.
 8. Quota exhausted: grace period if any is left and the app was already in use when the time ran out; then, for a "listen only" rule, a short opening to pick the music; otherwise blocked.
@@ -81,6 +81,7 @@ if (!d.allowed) {
 | Turned-off rules | `Rule.enabled` false: the rule is kept, settings included, but never applies. |
 | Apps open within the hours | `FamilyConfig.allowedInHours`: never counted nor limited by time, but closed outside the hours and during blocks (unlike `alwaysAllowed`, open at any time). |
 | Hours opened early | `HoursUnlock`: a rule's schedule does not apply from `from` to `until` (its time limits still do); the countdown runs to `until`. |
+| Day unlocked | `DayUnlock`: the child's rules are lifted until midnight; with an `appTarget`, only those with exactly that target ("All": total screen time and its hours), and the others still apply. |
 | Daily time by weekday | `dailyQuotaByWeekday` overrides `dailyQuota` for given weekdays; zero blocks the day. A weekday with neither has no daily limit: it produces no overrun or savings and takes no carry-over. |
 | Days outside a profile | A day when the rule is not in force produces neither savings nor overruns. |
 | Mandatory break | Use on all covered devices is merged; a gap at least as long as the break resets the counter. |

@@ -165,8 +165,11 @@ behind the parent code.
   when a limit on it has no time left, and below, smaller, each group of
   apps with a time limit in force used today, with its time (red alike). Then
   extra time, and a padlock showing the state by the action that changes
-  it: unlocking (until the end of the next allowed hours today, which
-  start early, or until midnight), or blocking now. With several children, "Lock everything" or
+  it: unlocking total screen time (until the end of the next allowed hours
+  today, which start early, or until midnight when none are left or the
+  time is used up), or blocking now. Unlocking only lifts the rules and
+  blocks on all apps: the limits, hours and blocks of a group or an app
+  still apply (lifting everything stays in the child's quick actions). With several children, "Lock everything" or
   "Unlock everything". Then the linked devices and the family's settings.
 - On a parent's device, parent mode can open with a fingerprint or the
   face (Android 10 and later, strong biometrics only), offered once after

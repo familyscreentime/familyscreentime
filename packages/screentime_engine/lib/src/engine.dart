@@ -347,7 +347,7 @@ class RuleEngine {
       );
     }
 
-    // 4. Restrictions lifted for the day.
+    // 4. Every restriction lifted for the day.
     if (isDayUnlocked(state, childId, now)) {
       return Decision(
         allowed: true,
@@ -357,15 +357,27 @@ class RuleEngine {
     }
 
     // 5. Today's profile and the applicable rules.
-    final rules = applicableRules(
+    final applicable = applicableRules(
       state,
       childId: childId,
       deviceId: deviceId,
       appId: appId,
       now: now,
     );
-    if (rules.isEmpty) {
+    if (applicable.isEmpty) {
       return const Decision(allowed: true, reason: Reason.noRule);
+    }
+    // Those lifted for the day no longer count; the others still do.
+    final rules = [
+      for (final r in applicable)
+        if (!isRuleUnlocked(state, r, now)) r,
+    ];
+    if (rules.isEmpty) {
+      return Decision(
+        allowed: true,
+        reason: Reason.dayUnlocked,
+        until: addDays(dayOf(now), 1),
+      );
     }
 
     // 6. Schedules, unless the parent opened a rule's hours early, or gave
@@ -701,8 +713,20 @@ class RuleEngine {
         consumption(state, r, childId: childId, from: from, to: now);
   }
 
+  /// Whether every rule of [childId] is lifted on [t]'s day.
   bool isDayUnlocked(FamilyState state, String childId, DateTime t) =>
-      state.dayUnlocks.any((u) => u.childId == childId && u.coversDay(t));
+      state.dayUnlocks.any(
+        (u) => u.childId == childId && u.appTarget == null && u.coversDay(t),
+      );
+
+  /// Whether [r] is lifted on [t]'s day, with every other or on its own.
+  bool isRuleUnlocked(FamilyState state, Rule r, DateTime t) =>
+      state.dayUnlocks.any(
+        (u) =>
+            u.childId == r.childId &&
+            (u.appTarget == null || u.appTarget == r.appTarget) &&
+            u.coversDay(t),
+      );
 
   /// True when the segment counts towards the rule.
   ///
@@ -1037,7 +1061,7 @@ class RuleEngine {
         continue;
       }
 
-      final unlocked = isDayUnlocked(state, childId, day);
+      final unlocked = isRuleUnlocked(state, r, day);
       final carry = _carry(r.carryOver, (back) => overrunBack(i, back));
       final general = bonuses(
         state,
@@ -1176,7 +1200,7 @@ class RuleEngine {
     final end = addDays(day, 1);
     final quota = _overrunQuota(r, day, end);
     if (quota == null || !_ruleActiveOn(r, day)) return Duration.zero;
-    if (isDayUnlocked(state, childId, day)) return Duration.zero;
+    if (isRuleUnlocked(state, r, day)) return Duration.zero;
     final used = consumption(state, r, childId: childId, from: day, to: end);
     final general = bonuses(
       state,

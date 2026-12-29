@@ -124,7 +124,15 @@ void main() {
             voluntary: true,
           ),
         ],
-        dayUnlocks: [DayUnlock(id: 'u', childId: child, day: at(1, 0))],
+        dayUnlocks: [
+          DayUnlock(id: 'u', childId: child, day: at(1, 0)),
+          DayUnlock(
+            id: 'v',
+            childId: child,
+            day: at(2, 0),
+            appTarget: const AppTarget.all(),
+          ),
+        ],
         familyBlocks: [FamilyBlock(id: 'f', from: at(3, 8), until: at(3, 9))],
       );
       final copy = roundTrip(
@@ -141,6 +149,8 @@ void main() {
       expect(copy.temporaryBlocks.first.voluntary, isFalse);
       expect(copy.temporaryBlocks.first.message, 'À table !');
       expect(copy.temporaryBlocks.last.message, isNull);
+      expect(copy.dayUnlocks.first.appTarget, isNull);
+      expect(copy.dayUnlocks.last.appTarget, const AppTarget.all());
     });
 
     test('calendar days are written as YYYY-MM-DD', () {

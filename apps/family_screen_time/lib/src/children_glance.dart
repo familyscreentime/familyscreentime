@@ -123,10 +123,11 @@ class UnlockPlan {
   const UnlockPlan(this.family, this.until);
 }
 
-/// Unlocks [childId] at [now]: lifts the blocks; then, if the hours
-/// still keep them out, opens them early until the end of the next allowed
-/// range today; if that is not enough (no range left today, or no time
-/// left), lifts every restriction until midnight.
+/// Unlocks total screen time for [childId] at [now]: lifts the blocks on
+/// all apps; then, if the hours still keep them out, opens them early until
+/// the end of the next allowed range today; if that is not enough (no range
+/// left today, or no time left), lifts the rules on all apps until midnight.
+/// The limits, hours and blocks of a group or an app still apply.
 UnlockPlan planUnlock(
   FamilyData family,
   List<UsageSegment> usage,
@@ -137,25 +138,32 @@ UnlockPlan planUnlock(
   required String Function() newId,
 }) {
   bool locked(FamilyData f) => childLocked(f, usage, childId, devices, now);
+  const total = AppTarget.all();
+  final early = [
+    for (final o in openable)
+      if (o.$1.appTarget == total) o,
+  ];
 
   final lifted = family.copyWith(
     state: stateWith(
       family.state,
       temporaryBlocks: [
         for (final b in family.state.temporaryBlocks)
-          b.childId == childId && b.isActiveAt(now) ? b.endingAt(now) : b,
+          b.childId == childId && b.appTarget == total && b.isActiveAt(now)
+              ? b.endingAt(now)
+              : b,
       ],
     ),
   );
   if (!locked(lifted)) return UnlockPlan(lifted, null);
 
-  if (openable.isNotEmpty) {
+  if (early.isNotEmpty) {
     final opened = lifted.copyWith(
       state: stateWith(
         lifted.state,
         hoursUnlocks: [
           ...lifted.state.hoursUnlocks,
-          for (final (rule, end) in openable)
+          for (final (rule, end) in early)
             HoursUnlock(
               id: newId(),
               childId: childId,
@@ -167,7 +175,7 @@ UnlockPlan planUnlock(
       ),
     );
     if (!locked(opened)) {
-      final ends = [for (final (_, end) in openable) end]..sort();
+      final ends = [for (final (_, end) in early) end]..sort();
       return UnlockPlan(opened, ends.first);
     }
   }
@@ -178,7 +186,7 @@ UnlockPlan planUnlock(
         lifted.state,
         dayUnlocks: [
           ...lifted.state.dayUnlocks,
-          DayUnlock(id: newId(), childId: childId, day: now),
+          DayUnlock(id: newId(), childId: childId, day: now, appTarget: total),
         ],
       ),
     ),
@@ -224,8 +232,8 @@ extension ChildrenAtAGlance on AppController {
     };
   }
 
-  /// Unlocks [childId] (see [planUnlock]); until when they can use their
-  /// devices.
+  /// Unlocks total screen time for [childId] (see [planUnlock]); until when
+  /// they can use their devices.
   Future<DateTime?> unlockChild(String childId, {DateTime? now}) async {
     final t = now ?? DateTime.now();
     final plan = planUnlock(

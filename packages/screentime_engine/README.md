@@ -58,7 +58,7 @@ if (!d.allowed) {
 4. Day unlocked for every rule: allowed until midnight.
 5. Pick today's profile (holidays, then custom, then normal) and the
    applicable rules, minus those lifted for the day. No rule: allowed.
-6. Outside a rule's time ranges: blocked.
+6. Outside a rule's time ranges, and those another rule adds for the app: blocked.
 7. Mandatory break in progress: blocked.
 8. Quota exhausted: grace period if any is left and the app was already in use when the time ran out; then, for a "listen only" rule, a short opening to pick the music; otherwise blocked.
 9. Allowed; the countdown shows the nearest limit (quota, end of the time
@@ -82,6 +82,8 @@ if (!d.allowed) {
 | Apps open within the hours | `FamilyConfig.allowedInHours`: never counted nor limited by time, but closed outside the hours and during blocks (unlike `alwaysAllowed`, open at any time). |
 | Hours opened early | `HoursUnlock`: a rule's schedule does not apply from `from` to `until` (its time limits still do); the countdown runs to `until`. |
 | Day unlocked | `DayUnlock`: the child's rules are lifted until midnight; with an `appTarget`, only those with exactly that target ("All": total screen time and its hours), and the others still apply. |
+| Added hours | `Rule.extraHours`: during them, the rule's apps stay open outside the hours of the rules with a broader target (all apps for a group; all apps and groups for one app) or the same one. They only add hours, never take any away; quotas, breaks and blocks still apply, and the time counts as usual unless it is on top (next line). The countdown runs to the end of the last hours in a row. Another group's hours are not extended: the strictest wins. |
+| Added hours on top | `Rule.extraTime`, chosen per rule: the time used during `extraHours` does not count for the rules with a broader target, and the apps stay open then even when the time of those rules is used up. The rule's own limits still count it, and so do breaks. The caller marks the use as it records it (`markOnTop`, `UsageSegment.onTopFor`), so changing the rule later does not change past days. |
 | Daily time by weekday | `dailyQuotaByWeekday` overrides `dailyQuota` for given weekdays; zero blocks the day. A weekday with neither has no daily limit: it produces no overrun or savings and takes no carry-over. |
 | Days outside a profile | A day when the rule is not in force produces neither savings nor overruns. |
 | Mandatory break | Use on all covered devices is merged; a gap at least as long as the break resets the counter. |

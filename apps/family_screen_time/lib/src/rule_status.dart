@@ -34,6 +34,9 @@ class RuleStatus {
   /// Today's allowed time ranges, when the rule has set hours.
   final List<TimeRange>? rangesToday;
 
+  /// Ranges the rule adds to the general hours today, when it adds some.
+  final List<TimeRange>? extraToday;
+
   /// Apps counted by the rule today, most used first.
   final List<(String, Duration)> apps;
 
@@ -47,6 +50,7 @@ class RuleStatus {
     required this.limitedByPeriod,
     required this.savingsLeft,
     required this.rangesToday,
+    this.extraToday,
     required this.apps,
   });
 }
@@ -122,6 +126,7 @@ RuleStatus ruleStatus(
         ? null
         : engine.savingsLeft(state, r, childId: childId, now: now),
     rangesToday: r.schedule?.rangesOn(now),
+    extraToday: r.extraHours?.rangesOn(now),
     apps: apps,
   );
 }

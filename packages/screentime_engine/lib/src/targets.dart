@@ -2,7 +2,18 @@
 library;
 
 /// Kind of target: everything, a single item, or a named group.
-enum TargetKind { all, single, group }
+enum TargetKind {
+  all,
+  single,
+  group;
+
+  /// How narrow the kind is: all apps, then a group, then one app.
+  int get precision => switch (this) {
+    TargetKind.all => 0,
+    TargetKind.group => 1,
+    TargetKind.single => 2,
+  };
+}
 
 /// App target: all apps, one app, or an app group.
 class AppTarget {
@@ -16,6 +27,9 @@ class AppTarget {
   const AppTarget.app(String this.id) : kind = TargetKind.single;
 
   const AppTarget.group(String this.id) : kind = TargetKind.group;
+
+  /// How narrow the target is: all apps, then a group, then one app.
+  int get precision => kind.precision;
 
   /// True when [appId] is covered, given the app groups
   /// (group id → app ids).

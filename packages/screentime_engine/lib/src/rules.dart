@@ -178,6 +178,22 @@ class Rule {
   final DeviceTarget deviceTarget;
   final WeeklySchedule? schedule;
 
+  /// Hours added to the general ones: during them, the rule's apps stay
+  /// open even outside the hours of the rules with a broader target (all
+  /// apps for a group, all apps and groups for one app) or the same one.
+  /// It only ever adds hours; time limits, breaks and blocks still apply.
+  ///
+  /// Apart from [schedule] so that an older version, which does not know
+  /// it, leaves the general hours as they are and does not take these for
+  /// the only hours allowed.
+  final WeeklySchedule? extraHours;
+
+  /// The time used during [extraHours] comes on top: it does not count for
+  /// the rules with a broader target, and the apps stay open then even
+  /// once the time of those rules is used up. The rule's own limits, and
+  /// those with a target as narrow, still count it.
+  final bool extraTime;
+
   /// Time per day; [dailyQuotaByWeekday] overrides it for given weekdays.
   final Duration? dailyQuota;
 
@@ -209,6 +225,8 @@ class Rule {
     this.appTarget = const AppTarget.all(),
     this.deviceTarget = const DeviceTarget.all(),
     this.schedule,
+    this.extraHours,
+    this.extraTime = false,
     this.dailyQuota,
     this.dailyQuotaByWeekday = const {},
     this.weeklyQuota,
@@ -231,6 +249,8 @@ class Rule {
     appTarget: appTarget,
     deviceTarget: deviceTarget,
     schedule: schedule,
+    extraHours: extraHours,
+    extraTime: extraTime,
     dailyQuota: dailyQuota,
     dailyQuotaByWeekday: dailyQuotaByWeekday,
     weeklyQuota: weeklyQuota,
@@ -253,6 +273,8 @@ class Rule {
     appTarget: appTarget,
     deviceTarget: deviceTarget,
     schedule: schedule,
+    extraHours: extraHours,
+    extraTime: extraTime,
     dailyQuota: dailyQuota,
     dailyQuotaByWeekday: dailyQuotaByWeekday,
     weeklyQuota: weeklyQuota,
@@ -266,6 +288,24 @@ class Rule {
     enabled: enabled,
     history: history,
   );
+
+  /// Whether the rule sets limits or hours for its apps.
+  bool get hasSettings => hasQuota || schedule != null || extraHours != null;
+
+  /// Whether [extraHours] add to [other]'s hours, for an app both cover.
+  /// A limit the child set never opens anything.
+  bool extendsHoursOf(Rule other) =>
+      extraHours != null &&
+      !setByChild &&
+      (appTarget == other.appTarget ||
+          appTarget.precision > other.appTarget.precision);
+
+  /// Whether the time used during [extraHours] is on top of [other]'s, for
+  /// an app both cover.
+  bool extendsTimeOf(Rule other) =>
+      extraTime &&
+      extendsHoursOf(other) &&
+      appTarget.precision > other.appTarget.precision;
 
   bool get hasDailyQuota =>
       dailyQuota != null || dailyQuotaByWeekday.isNotEmpty;

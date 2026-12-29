@@ -25,6 +25,12 @@ class UsageSegment {
   /// The rules do not look at it.
   final String? activity;
 
+  /// Set when the app was used in hours given on top of the general time
+  /// ([Rule.extraTime]), to the kind of the target they were given to: only
+  /// the rules with a target at least as narrow count this time. Kept with
+  /// the use, so that changing the rule later does not change past days.
+  final TargetKind? onTopFor;
+
   UsageSegment.device({
     required this.childId,
     required String this.deviceId,
@@ -32,6 +38,7 @@ class UsageSegment {
     required this.start,
     required this.end,
     this.activity,
+    this.onTopFor,
   }) : injectedTarget = null {
     _check();
   }
@@ -43,7 +50,8 @@ class UsageSegment {
     required this.end,
   }) : deviceId = null,
        appId = null,
-       activity = null {
+       activity = null,
+       onTopFor = null {
     _check();
   }
 

@@ -85,6 +85,15 @@ behind the parent code.
   the end of its next range (at 9:20, open until 12:00 for hours from 10
   to 12); its time limits still apply. The opening shows in quick actions,
   with "Close", until the hours start.
+- A rule on a group or an app can extend the hours ("Extend the hours"):
+  its apps stay open at the hours it adds, day by day, outside the general
+  hours (an audiobook app until 21:00 when everything else stops at 20:00).
+  Breaks and blocks still apply. Each rule says whether the time used then
+  counts towards the general limits (and stops with them), or comes on top
+  ("Time on top"): not counted, and open even when they are used up.
+  On a locked device, these apps are offered on the lock screen meanwhile,
+  and the child's home says what is still open. Older versions ignore
+  these hours: the general ones then apply.
 - Extra time given outside a rule's hours opens them while it lasts (a
   rule of hours only included): 30 min at 20:00 lets the child in for 30
   min, the day's time limit still applying. The extra-time sheet then

@@ -120,6 +120,8 @@ Json ruleToJson(Rule r) => {
   'appTarget': appTargetToJson(r.appTarget),
   'deviceTarget': deviceTargetToJson(r.deviceTarget),
   if (r.schedule != null) 'schedule': weeklyScheduleToJson(r.schedule!),
+  if (r.extraHours != null) 'extraHours': weeklyScheduleToJson(r.extraHours!),
+  if (r.extraTime) 'extraTime': true,
   if (r.dailyQuota != null) 'dailyQuota': durationToJson(r.dailyQuota!),
   if (r.dailyQuotaByWeekday.isNotEmpty)
     'dailyQuotaByWeekday': {
@@ -203,6 +205,10 @@ Rule ruleFromJson(Json j) {
     schedule: j['schedule'] == null
         ? null
         : weeklyScheduleFromJson(j['schedule'] as Json),
+    extraHours: j['extraHours'] == null
+        ? null
+        : weeklyScheduleFromJson(j['extraHours'] as Json),
+    extraTime: j['extraTime'] as bool? ?? false,
     dailyQuota: optionalDuration(j['dailyQuota']),
     dailyQuotaByWeekday: {
       for (final e in (j['dailyQuotaByWeekday'] as Json? ?? const {}).entries)
@@ -404,6 +410,7 @@ Json usageSegmentToJson(UsageSegment s) => {
   'start': instantToJson(s.start),
   'end': instantToJson(s.end),
   if (s.activity != null) 'activity': s.activity,
+  if (s.onTopFor != null) 'onTopFor': s.onTopFor!.name,
 };
 
 UsageSegment usageSegmentFromJson(Json j) {
@@ -423,6 +430,7 @@ UsageSegment usageSegmentFromJson(Json j) {
     start: instantFromJson(j['start']),
     end: instantFromJson(j['end']),
     activity: j['activity'] as String?,
+    onTopFor: TargetKind.values.asNameMap()[j['onTopFor']],
   );
 }
 

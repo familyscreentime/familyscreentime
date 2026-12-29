@@ -793,6 +793,7 @@ Iterable<UsageSegment> splitByDay(UsageSegment s) sync* {
             start: from,
             end: to,
             activity: s.activity,
+            onTopFor: s.onTopFor,
           );
     from = to;
   }

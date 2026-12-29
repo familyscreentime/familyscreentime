@@ -320,6 +320,24 @@ class _ChildHomeState extends State<ChildHome> with WidgetsBindingObserver {
     await _refresh();
   }
 
+  /// The rules adding hours on this device that are not over yet today,
+  /// with those hours.
+  List<(Rule, List<TimeRange>)> _extraLeft(DateTime now) {
+    final c = widget.controller;
+    final groups = c.family.config.deviceGroups;
+    final minute = now.hour * 60 + now.minute;
+    return [
+      for (final st in _status)
+        if (st.rule.deviceTarget.covers(c.settings.deviceId, groups))
+          if ([
+                for (final r in st.extraToday ?? const <TimeRange>[])
+                  if (r.endMinute > minute) r,
+              ]
+              case final left when left.isNotEmpty)
+            (st.rule, left),
+    ];
+  }
+
   String _ranges(List<TimeRange> ranges) {
     String hm(int minutes) =>
         '${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}';
@@ -472,6 +490,12 @@ class _ChildHomeState extends State<ChildHome> with WidgetsBindingObserver {
                         'ranges': _ranges(st.rangesToday!),
                       }),
               ),
+            if (st.extraToday?.isNotEmpty ?? false)
+              Text(
+                s.t(st.rule.extraTime ? 'extraTodayOnTop' : 'extraToday', {
+                  'ranges': _ranges(st.extraToday!),
+                }),
+              ),
             // Total screen time and single apps: no list of apps.
             if (st.rule.appTarget.kind != TargetKind.group) ...[
               if (st.awayToday > Duration.zero)
@@ -591,6 +615,18 @@ class _ChildHomeState extends State<ChildHome> with WidgetsBindingObserver {
                 ),
                 const SizedBox(height: 8),
                 Text(closed, textAlign: TextAlign.center),
+                // What is still open, or will be, later today.
+                for (final (rule, ranges) in _extraLeft(DateTime.now()))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      s.t('extraStillOpen', {
+                        'label': c.labelOf(rule),
+                        'ranges': _ranges(ranges),
+                      }),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
                 const SizedBox(height: 24),
                 Text(
                   s.t('appClosedHint'),

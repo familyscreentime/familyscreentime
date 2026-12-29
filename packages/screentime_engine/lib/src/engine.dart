@@ -4,6 +4,7 @@ library;
 import 'calendar.dart';
 import 'modifiers.dart';
 import 'rules.dart';
+import 'schedule.dart';
 import 'targets.dart';
 import 'usage.dart';
 
@@ -380,12 +381,13 @@ class RuleEngine {
       );
     }
 
-    // 6. Schedules, unless the parent opened a rule's hours early, or gave
-    // extra time outside them: the hours are then open while it lasts.
+    // 6. Schedules, unless another rule adds hours for this app, the parent
+    // opened a rule's hours early, or gave extra time outside them: the
+    // hours are then open while it lasts.
     final opened = <Rule, Duration>{};
     final outside = rules.where((r) {
       if (r.schedule == null ||
-          r.schedule!.allows(now) ||
+          _hoursOf(r, rules).any((h) => h.$1.allows(now)) ||
           hoursUnlockEnd(state, r, now) != null) {
         return false;
       }
@@ -405,7 +407,13 @@ class RuleEngine {
     if (outside.isNotEmpty) {
       DateTime? until;
       for (final r in outside) {
-        final next = r.schedule!.nextStart(now);
+        DateTime? next;
+        for (final (hours, _) in _hoursOf(r, rules)) {
+          final start = hours.nextStart(now);
+          if (start != null && (next == null || start.isBefore(next))) {
+            next = start;
+          }
+        }
         if (next != null && (until == null || next.isAfter(until))) {
           until = next;
         }
@@ -438,8 +446,10 @@ class RuleEngine {
       breaks[r] = status;
     }
 
-    // 8. Quotas, then grace period.
+    // 8. Quotas, then grace period. A quota does not run during the hours
+    // another rule gives on top of it: what is left of it then waits.
     final remainingByRule = <Rule, Duration>{};
+    final onTop = <(Duration, Limiter, String)>[];
     for (final r in rules.where((r) => r.hasQuota)) {
       final remaining = remainingQuota(
         state,
@@ -448,7 +458,17 @@ class RuleEngine {
         deviceId: deviceId,
         now: now,
       );
-      if (remaining != null) remainingByRule[r] = remaining;
+      if (remaining == null) continue;
+      final free = _onTopLeft(r, rules, now);
+      if (free == null) {
+        remainingByRule[r] = remaining;
+      } else {
+        onTop.add(
+          remaining > Duration.zero
+              ? (free.$1 + remaining, Limiter.quota, r.id)
+              : (free.$1, Limiter.schedule, free.$2.id),
+        );
+      }
     }
     // Nearest quota limit among the rules that are not exhausted.
     (Duration, String)? quota;
@@ -522,6 +542,7 @@ class RuleEngine {
           rules: rules,
           breaks: breaks,
           opened: opened,
+          onTop: onTop,
           now: now,
         );
         return Decision(
@@ -539,6 +560,7 @@ class RuleEngine {
         rules: rules,
         breaks: breaks,
         opened: opened,
+        onTop: onTop,
         now: now,
       );
       return Decision(
@@ -558,6 +580,7 @@ class RuleEngine {
       rules: rules,
       breaks: breaks,
       opened: opened,
+      onTop: onTop,
       now: now,
     );
     return Decision(
@@ -665,6 +688,110 @@ class RuleEngine {
     return (policy.openFor, null);
   }
 
+  /// The hours when [r] leaves its apps open: its own, and those that the
+  /// other [rules] applying to the app add ([Rule.extraHours]), each with
+  /// the rule it comes from. Empty when [r] has no hours.
+  List<(WeeklySchedule, Rule)> _hoursOf(Rule r, List<Rule> rules) => [
+    if (r.schedule != null) ...[
+      (r.schedule!, r),
+      for (final e in rules)
+        if (e.extendsHoursOf(r)) (e.extraHours!, e),
+    ],
+  ];
+
+  /// When [r]'s hours end for an app under [rules], and the rule whose
+  /// hours come last: its own hours, the hours added to them and an early
+  /// opening follow one another. `null` when nothing keeps them open.
+  (DateTime, Rule)? _hoursEnd(
+    FamilyState state,
+    Rule r,
+    List<Rule> rules,
+    DateTime now,
+  ) {
+    final hours = _hoursOf(r, rules);
+    if (hours.isEmpty) return null;
+    (DateTime, Rule)? end;
+    final unlocked = hoursUnlockEnd(state, r, now);
+    if (unlocked != null) end = (unlocked, r);
+    // Enough steps for a week of hours in several pieces.
+    for (var guard = 0; guard < 64; guard++) {
+      final from = end?.$1 ?? now;
+      var further = false;
+      for (final (h, rule) in hours) {
+        final left = h.untilEnd(from);
+        if (left == null) continue;
+        final e = from.add(left);
+        if (end == null || e.isAfter(end.$1)) {
+          end = (e, rule);
+          further = true;
+        }
+      }
+      if (!further) break;
+    }
+    return end;
+  }
+
+  /// The time left at [now] of the hours given on top of [r]'s time by one
+  /// of [rules] ([Rule.extraTime]), and that rule; `null` outside them.
+  (Duration, Rule)? _onTopLeft(Rule r, List<Rule> rules, DateTime now) {
+    (Duration, Rule)? most;
+    for (final e in rules) {
+      if (!e.extendsTimeOf(r)) continue;
+      final left = e.extraHours!.untilEnd(now);
+      if (left != null && (most == null || left > most.$1)) most = (left, e);
+    }
+    return most;
+  }
+
+  /// [s] as it is to be recorded: in pieces, those within the hours given
+  /// on top of the general time marked as such ([UsageSegment.onTopFor]),
+  /// by the rules as they are now.
+  List<UsageSegment> markOnTop(FamilyState state, UsageSegment s) {
+    final app = s.appId;
+    if (app == null || s.onTopFor != null) return [s];
+    if (!state.rules.any((r) => r.extraTime && r.childId == s.childId)) {
+      return [s];
+    }
+    final pieces = <(DateTime, TargetKind?)>[];
+    var from = s.start;
+    while (from.isBefore(s.end)) {
+      // The rules in force may change at midnight (special periods).
+      var next = addDays(dayOf(from), 1);
+      TargetKind? kind;
+      for (final r in applicableRules(
+        state,
+        childId: s.childId,
+        deviceId: s.deviceId!,
+        appId: usedApp(app),
+        now: from,
+      )) {
+        final hours = r.extraHours;
+        if (!r.extraTime || r.setByChild || hours == null) continue;
+        final left = hours.untilEnd(from);
+        final change = left == null ? hours.nextStart(from) : from.add(left);
+        if (change != null && change.isBefore(next)) next = change;
+        if (left == null) continue;
+        if (kind == null || r.appTarget.precision > kind.precision) {
+          kind = r.appTarget.kind;
+        }
+      }
+      if (pieces.isEmpty || pieces.last.$2 != kind) pieces.add((from, kind));
+      from = next;
+    }
+    return [
+      for (final (i, (start, kind)) in pieces.indexed)
+        UsageSegment.device(
+          childId: s.childId,
+          deviceId: s.deviceId!,
+          appId: app,
+          start: start,
+          end: i + 1 < pieces.length ? pieces[i + 1].$1 : s.end,
+          activity: s.activity,
+          onTopFor: kind,
+        ),
+    ];
+  }
+
   /// End of an early opening of [r]'s hours in force at [now], if any.
   DateTime? hoursUnlockEnd(FamilyState state, Rule r, DateTime now) {
     DateTime? end;
@@ -735,7 +862,16 @@ class RuleEngine {
   /// not count. Injected time has no device: it counts towards rules that
   /// target all devices and whose app target is "All", the same target, or a
   /// group containing the injected app.
-  bool segmentCounts(Rule r, UsageSegment s) {
+  ///
+  /// Time used in hours given on top ([UsageSegment.onTopFor]) does not
+  /// count for broader rules, except [forBreaks]: it is no rest.
+  bool segmentCounts(Rule r, UsageSegment s, {bool forBreaks = false}) {
+    final onTop = s.onTopFor;
+    if (!forBreaks &&
+        onTop != null &&
+        r.appTarget.precision < onTop.precision) {
+      return false;
+    }
     // A video in a browser counts for the rules naming the browser's
     // videos, even when the browser itself is never limited.
     if (s.activity == UsageActivity.video &&
@@ -1353,7 +1489,9 @@ class RuleEngine {
     final from = now.subtract(_breakLookback);
     final parts = <Interval>[];
     for (final s in state.usage) {
-      if (s.childId != childId || s.isInjected || !segmentCounts(r, s)) {
+      if (s.childId != childId ||
+          s.isInjected ||
+          !segmentCounts(r, s, forBreaks: true)) {
         continue;
       }
       final part = s.clip(from, now);
@@ -1408,6 +1546,7 @@ class RuleEngine {
     required List<Rule> rules,
     required Map<Rule, BreakStatus> breaks,
     Map<Rule, Duration> opened = const {},
+    List<(Duration, Limiter, String)> onTop = const [],
     required DateTime now,
   }) {
     Duration? best;
@@ -1425,17 +1564,18 @@ class RuleEngine {
     if (quota != null) consider(quota.$1, Limiter.quota, quota.$2);
     if (grace != null) consider(grace.$1, Limiter.grace, grace.$2);
     for (final r in rules) {
-      var left = r.schedule?.untilEnd(now);
-      // Hours opened early: until the end the parent set, or later.
-      final unlocked = hoursUnlockEnd(state, r, now);
-      if (unlocked != null) {
-        final l = unlocked.difference(now);
-        if (left == null || l > left) left = l;
+      // Hours opened early or added by another rule included.
+      final end = _hoursEnd(state, r, rules, now);
+      if (end != null) {
+        consider(end.$1.difference(now), Limiter.schedule, end.$2.id);
       }
-      if (left != null) consider(left, Limiter.schedule, r.id);
     }
     for (final e in breaks.entries) {
       consider(e.value.untilBreak, Limiter.breakDue, e.key.id);
+    }
+    // Hours on top of a quota, then what is left of it.
+    for (final (left, l, id) in onTop) {
+      consider(left, l, id);
     }
     // Outside the hours, the extra time given then.
     for (final e in opened.entries) {

@@ -327,6 +327,33 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('outside the hours, what a rule keeps open is said', (
+    tester,
+  ) async {
+    final c = controller([
+      Rule(id: 'all', childId: 'emma', schedule: WeeklySchedule(const {})),
+      Rule(
+        id: 'games',
+        childId: 'emma',
+        appTarget: const AppTarget.group('games'),
+        extraHours: WeeklySchedule.everyDay(const [TimeRange(0, 1440)]),
+      ),
+      Rule(
+        id: 'elsewhere',
+        childId: 'emma',
+        appTarget: const AppTarget.app('kindle'),
+        deviceTarget: const DeviceTarget.device('another'),
+        extraHours: WeeklySchedule.everyDay(const [TimeRange(0, 1440)]),
+      ),
+    ]);
+    await tester.pumpWidget(MaterialApp(home: ChildHome(controller: c)));
+    await settle(tester, find.text('En dehors des horaires'));
+    expect(find.text('En dehors des horaires'), findsOneWidget);
+    expect(find.textContaining('accessible 00:00–24:00'), findsOneWidget);
+    expect(find.textContaining('Jeux'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('restrictions lifted for today: said plainly, with a lock', (
     tester,
   ) async {

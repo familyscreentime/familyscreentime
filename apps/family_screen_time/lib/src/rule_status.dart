@@ -18,6 +18,9 @@ class RuleStatus {
   /// device only counts in full here (see [ruleStatus]).
   final Duration bonusToday;
 
+  /// Overrun wiped out by that extra time, included in [dayTotal] too.
+  final Duration caughtUpToday;
+
   /// Time counted by the rule today.
   final Duration usedToday;
 
@@ -45,6 +48,7 @@ class RuleStatus {
     required this.remaining,
     required this.dayTotal,
     this.bonusToday = Duration.zero,
+    this.caughtUpToday = Duration.zero,
     required this.usedToday,
     this.awayToday = Duration.zero,
     required this.limitedByPeriod,
@@ -80,6 +84,7 @@ RuleStatus ruleStatus(
   Duration? dayTotal;
   Duration? dayLeft;
   var bonus = Duration.zero;
+  var caughtUp = Duration.zero;
   if (r.hasDailyQuota) {
     final day = engine
         .dailyLedger(state, r, childId: childId, deviceId: deviceId, now: now)
@@ -88,6 +93,7 @@ RuleStatus ruleStatus(
       dayTotal = day.allowance + day.savingsAvailable;
       dayLeft = dayTotal - day.consumed;
       bonus = day.bonus;
+      caughtUp = day.caughtUp;
     }
   }
 
@@ -112,6 +118,7 @@ RuleStatus ruleStatus(
     remaining: remaining,
     dayTotal: dayTotal,
     bonusToday: bonus,
+    caughtUpToday: caughtUp,
     usedToday: engine.consumption(
       state,
       r,

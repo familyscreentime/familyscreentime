@@ -189,6 +189,8 @@ class _RuleHistoryScreenState extends State<RuleHistoryScreen> {
         ),
       if (d.bonus > Duration.zero)
         (s.t('historyBonus', {'time': s.duration(d.bonus)}), null),
+      if (d.caughtUp > Duration.zero)
+        (s.t('historyCaughtUp', {'time': s.duration(d.caughtUp)}), null),
       if (d.carriedIn > Duration.zero)
         (s.t('historyCarried', {'time': s.duration(d.carriedIn)}), null),
       if (d.deducted > Duration.zero)

@@ -4,7 +4,8 @@ library;
 import 'calendar.dart';
 import 'targets.dart';
 
-/// Extra time granted to a child.
+/// Extra time granted to a child, to use from the moment it is given: an
+/// overrun at that time is wiped out (see [RuleEngine.remainingQuota]).
 ///
 /// It targets either one rule ([ruleId]: the UI default, which offers the
 /// limit currently blocking), or every rule of the child with exactly the
@@ -13,7 +14,7 @@ import 'targets.dart';
 /// [deviceTarget] limits it to some of the child's devices (homework on
 /// the PC once the day's time is used up): there, the limit allows that
 /// much more time; elsewhere, only what was used of it on those devices
-/// counts (see [RuleEngine.deviceBonuses]).
+/// counts.
 class Bonus {
   final String id;
   final String childId;

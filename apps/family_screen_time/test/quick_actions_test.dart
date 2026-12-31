@@ -466,6 +466,89 @@ void main() {
     expect(d.remaining, const Duration(minutes: 30));
   });
 
+  testWidgets('time given after a lift opens what is used up, total included', (
+    tester,
+  ) async {
+    const total = Rule(
+      id: 'total',
+      childId: 'emma',
+      dailyQuota: Duration(minutes: 40),
+    );
+    // Today: the use read from disk is the recent one only.
+    final now = dayOf(DateTime.now()).add(const Duration(hours: 14));
+    // An hour of games, the limits being lifted for a while, then put back.
+    final usage = [
+      UsageSegment.device(
+        childId: 'emma',
+        deviceId: 'd',
+        appId: 'minecraft',
+        start: now.subtract(const Duration(minutes: 90)),
+        end: now.subtract(const Duration(minutes: 30)),
+      ),
+    ];
+    await tester.runAsync(() => LocalStore(dir).appendUsage(usage.single));
+    final c = AppController(
+      LocalStore(dir),
+      const AppSettings(deviceId: 'd', language: 'fr', childId: 'emma'),
+      const FamilyData(
+        children: [Child(id: 'emma', name: 'Emma')],
+        config: FamilyConfig(
+          appGroups: {
+            'games': {'minecraft'},
+          },
+        ),
+        state: FamilyState(rules: [games, total]),
+        groupNames: {'games': 'Jeux'},
+      ),
+    );
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: QuickActions(controller: c, clock: () => now),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Donner du temps en plus'));
+    for (
+      var i = 0;
+      i < 200 && find.text('Donner 15 min').evaluate().isEmpty;
+      i++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Donner 15 min'));
+    // One bonus after the other, each written to disk.
+    for (var i = 0; i < 200 && c.family.state.bonuses.length < 2; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(c.family.state.bonuses.map((b) => b.ruleId).toSet(), {
+      'games',
+      'total',
+    });
+    final d = RuleEngine(c.family.config).evaluate(
+      c.family.state.copyWith(usage: usage),
+      childId: 'emma',
+      deviceId: 'd',
+      appId: 'minecraft',
+      now: now,
+    );
+    expect(d.allowed, isTrue);
+    expect(d.remaining, const Duration(minutes: 15));
+  });
+
   testWidgets('the parent gives time, lifts and blocks from one place', (
     tester,
   ) async {

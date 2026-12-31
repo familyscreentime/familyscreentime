@@ -220,6 +220,14 @@ class DayLedger {
   final Duration quota;
   final Duration bonus;
 
+  /// Overrun wiped out by the bonuses: each one counts from where the child
+  /// stood when it was given (see [RuleEngine.remainingQuota]).
+  final Duration caughtUp;
+
+  /// The day's own time, savings excluded:
+  /// max(0, quota − carry-over − deducted overruns) + bonus + [caughtUp].
+  final Duration allowance;
+
   /// Past overruns carried over and deducted that day.
   final Duration carriedIn;
 
@@ -245,6 +253,8 @@ class DayLedger {
     required this.unlocked,
     required this.quota,
     required this.bonus,
+    this.caughtUp = Duration.zero,
+    required this.allowance,
     required this.carriedIn,
     this.deducted = Duration.zero,
     required this.consumed,
@@ -259,6 +269,8 @@ class DayLedger {
       unlocked = false,
       quota = Duration.zero,
       bonus = Duration.zero,
+      caughtUp = Duration.zero,
+      allowance = Duration.zero,
       carriedIn = Duration.zero,
       deducted = Duration.zero,
       consumed = Duration.zero,
@@ -266,14 +278,16 @@ class DayLedger {
       savingsUsed = Duration.zero,
       saved = Duration.zero,
       overrun = Duration.zero;
-
-  /// The day's own time, savings excluded:
-  /// max(0, quota + bonus − carry-over − deducted overruns).
-  Duration get allowance {
-    final a = quota + bonus - carriedIn - deducted;
-    return a < Duration.zero ? Duration.zero : a;
-  }
 }
+
+/// Where a rule's quota stands over a period, bonuses included.
+typedef _Balance = ({
+  /// Time left, savings excluded; negative when overrun.
+  Duration left,
+
+  /// The bonuses, as given or, for those of other devices, as used.
+  Duration bonus,
+});
 
 /// One day's savings, identified by its position in the simulation.
 class _SavingsPot {
@@ -805,7 +819,8 @@ class RuleEngine {
 
   /// Extra time given today for [r] while outside its hours, still left at
   /// [now] (negative once overrun): the hours are open while it lasts.
-  /// What is used from the first of those grants counts against it.
+  /// What is used from the first of those grants counts against it, but
+  /// each grant starts from zero again if the ones before are overrun.
   /// `null` when none was given outside the hours.
   ///
   /// Time given on some devices only opens the hours on those devices
@@ -820,8 +835,7 @@ class RuleEngine {
     final schedule = r.schedule;
     if (schedule == null) return null;
     final today = dayOf(now);
-    var amount = Duration.zero;
-    DateTime? from;
+    final given = <Bonus>[];
     for (final b in state.bonuses) {
       if (b.childId != childId || !b.isValidAt(now)) continue;
       if (!_bonusApplies(b, r)) continue;
@@ -832,12 +846,25 @@ class RuleEngine {
       }
       if (b.grantedAt.isAfter(now) || b.grantedAt.isBefore(today)) continue;
       if (schedule.allows(b.grantedAt)) continue;
-      amount += b.amount;
-      if (from == null || b.grantedAt.isBefore(from)) from = b.grantedAt;
+      given.add(b);
     }
-    if (from == null) return null;
-    return amount -
-        consumption(state, r, childId: childId, from: from, to: now);
+    if (given.isEmpty) return null;
+    given.sort((a, b) => a.grantedAt.compareTo(b.grantedAt));
+    var left = Duration.zero;
+    var from = given.first.grantedAt;
+    for (final b in given) {
+      left -= consumption(
+        state,
+        r,
+        childId: childId,
+        from: from,
+        to: b.grantedAt,
+      );
+      if (left < Duration.zero) left = Duration.zero;
+      left += b.amount;
+      from = b.grantedAt;
+    }
+    return left - consumption(state, r, childId: childId, from: from, to: now);
   }
 
   /// Whether every rule of [childId] is lifted on [t]'s day.
@@ -943,109 +970,131 @@ class RuleEngine {
   bool _bonusApplies(Bonus b, Rule r) =>
       b.ruleId == r.id || (b.appTarget != null && b.appTarget == r.appTarget);
 
-  /// The rule's bonuses for every device granted within [from, to], valued
-  /// at [asOf] (those given on some devices only: [deviceBonuses]).
+  /// Where the rule stands at the end of [from, to], starting with [own]
+  /// time (plus [savings], spent last), given its bonuses, valued at [to].
+  ///
+  /// A bonus counts from the situation when it is given: if the time was
+  /// already overrun then (limits lifted for a while, grace), the overrun is
+  /// wiped out first, so that its whole amount can be used.
   ///
   /// A bonus that is still valid counts in full. An expired bonus only
   /// counts for the part consumed while it was valid (at most its amount),
   /// so an unused bonus does not inflate the week.
-  Duration bonuses(
-    FamilyState state,
-    Rule r, {
-    required String childId,
-    required DateTime from,
-    required DateTime to,
-    required DateTime asOf,
-  }) {
-    var total = Duration.zero;
-    for (final b in state.bonuses) {
-      if (b.childId != childId || !b.onAllDevices) continue;
-      if (!_bonusApplies(b, r)) continue;
-      if (b.grantedAt.isBefore(from) || b.grantedAt.isAfter(to)) continue;
-      if (b.isValidAt(asOf)) {
-        total += b.amount;
-      } else {
-        final used = consumption(
-          state,
-          r,
-          childId: childId,
-          from: b.grantedAt,
-          to: b.validUntil,
-        );
-        total += used < b.amount ? used : b.amount;
-      }
-    }
-    return total;
-  }
-
-  /// The rule's bonuses given on some devices only, granted within
-  /// [from, to], valued at [asOf] for [deviceId].
   ///
-  /// On a device it covers, a bonus still valid counts in full: the limit
-  /// allows that much more time there. Anywhere else (or with no device
-  /// named, for the parent's view), it only counts for what was used of
-  /// it: time on its devices since it was granted, beyond what the limit
-  /// allowed without it ([excess]: the time used past the allowance
-  /// without these bonuses). The other devices thus stay where they were,
-  /// and the time it gave is not counted as an overrun.
-  Duration deviceBonuses(
+  /// Given on some devices only, it counts in full on [deviceId] if it
+  /// covers it. Anywhere else (or with no device named, for the parent's
+  /// view), it only counts for what was used of it: time on its devices
+  /// since it was granted, beyond what the limit allowed. The other devices
+  /// thus stay where they were, and the time it gave is not counted as an
+  /// overrun.
+  _Balance _balance(
     FamilyState state,
     Rule r, {
     required String childId,
+    String? deviceId,
     required DateTime from,
     required DateTime to,
-    required DateTime asOf,
-    String? deviceId,
-    required Duration excess,
+    required Duration own,
+    Duration savings = Duration.zero,
   }) {
     final given = [
       for (final b in state.bonuses)
         if (b.childId == childId &&
-            !b.onAllDevices &&
             _bonusApplies(b, r) &&
             !b.grantedAt.isBefore(from) &&
             !b.grantedAt.isAfter(to))
           b,
-    ];
-    if (given.isEmpty) return Duration.zero;
-    given.sort((a, b) => a.grantedAt.compareTo(b.grantedAt));
-    var total = Duration.zero;
-    var left = excess;
-    for (final b in given) {
-      var used = Duration.zero;
-      if (left > Duration.zero) {
-        final end = b.validUntil.isBefore(asOf) ? b.validUntil : asOf;
-        used = consumption(
+    ]..sort((a, b) => a.grantedAt.compareTo(b.grantedAt));
+
+    Duration used(DateTime from, DateTime to, [DeviceTarget? devices]) =>
+        consumption(
           state,
           r,
           childId: childId,
-          from: b.grantedAt,
-          to: end,
-          devices: b.deviceTarget,
+          from: from,
+          to: to,
+          devices: devices,
         );
-        if (used > b.amount) used = b.amount;
-        if (used > left) used = left;
-        left -= used;
+    DateTime endOf(Bonus b, DateTime t) =>
+        b.validUntil.isBefore(t) ? b.validUntil : t;
+    bool here(Bonus b) =>
+        deviceId != null &&
+        b.isValidAt(to) &&
+        b.deviceTarget.covers(deviceId, config.deviceGroups);
+    Duration raised(Duration left, Duration amount) =>
+        (left < -savings ? -savings : left) + amount;
+
+    // Time left on [deviceId], and where no bonus of some devices applies.
+    var left = own;
+    var elsewhere = own;
+    var bonus = Duration.zero;
+    // Bonuses of some devices given so far, and what was used of them.
+    final onDevices = <Bonus, Duration>{};
+
+    void advance(DateTime from, DateTime to) {
+      final spent = used(from, to);
+      final before = elsewhere;
+      left -= spent;
+      elsewhere -= spent;
+      if (elsewhere >= Duration.zero) return;
+      // Newly beyond the limit: taken from those bonuses first.
+      var over = before < Duration.zero ? spent : -elsewhere;
+      for (final e in onDevices.entries.toList()) {
+        if (over <= Duration.zero) break;
+        final b = e.key;
+        var part = used(b.grantedAt, endOf(b, to), b.deviceTarget);
+        if (part > b.amount) part = b.amount;
+        part -= e.value;
+        if (part > over) part = over;
+        if (part <= Duration.zero) continue;
+        onDevices[b] = e.value + part;
+        over -= part;
+        elsewhere += part;
+        if (!here(b)) {
+          left += part;
+          bonus += part;
+        }
       }
-      final here =
-          deviceId != null &&
-          b.isValidAt(asOf) &&
-          b.deviceTarget.covers(deviceId, config.deviceGroups);
-      total += here ? b.amount : used;
     }
-    return total;
+
+    var since = from;
+    for (final b in given) {
+      advance(since, b.grantedAt);
+      since = b.grantedAt;
+      if (b.onAllDevices) {
+        var amount = b.amount;
+        if (!b.isValidAt(to)) {
+          final part = used(b.grantedAt, b.validUntil);
+          if (part < amount) amount = part;
+        }
+        left = raised(left, amount);
+        elsewhere = raised(elsewhere, amount);
+        bonus += amount;
+      } else {
+        onDevices[b] = Duration.zero;
+        if (here(b)) {
+          left = raised(left, b.amount);
+          bonus += b.amount;
+        }
+      }
+    }
+    advance(since, to);
+    return (left: left, bonus: bonus);
   }
 
   /// Time available for the rule: the minimum over the day, the week and the
   /// rolling window. Negative when overrun; `null` when no quota applies
   /// right now (e.g. no daily time set for today's weekday).
   ///
-  /// Day: max(0, quota + bonus − carry-over) + savings − consumed.
+  /// Day: max(0, quota − carry-over) + bonus + savings − consumed.
   /// Week and rolling window: quota + bonus − consumed. Carry-over and
   /// savings only affect the daily period.
   ///
-  /// On [deviceId], the bonuses given on that device count in full (see
-  /// [deviceBonuses]); with no device named, as far as they were used.
+  /// A bonus counts from the situation when it is given: an overrun at that
+  /// time is wiped out first, so 15 more minutes are 15 minutes to use.
+  ///
+  /// On [deviceId], the bonuses given on that device count in full; with no
+  /// device named, as far as they were used.
   Duration? remainingQuota(
     FamilyState state,
     Rule r, {
@@ -1075,29 +1124,17 @@ class RuleEngine {
       }
     }
 
-    void period(Duration quota, DateTime from) {
-      final b = bonuses(
+    void period(Duration quota, DateTime from) => consider(
+      _balance(
         state,
         r,
         childId: childId,
-        from: from,
-        to: now,
-        asOf: now,
-      );
-      final used = consumption(state, r, childId: childId, from: from, to: now);
-      final excess = used - quota - b;
-      final d = deviceBonuses(
-        state,
-        r,
-        childId: childId,
-        from: from,
-        to: now,
-        asOf: now,
         deviceId: deviceId,
-        excess: excess > Duration.zero ? excess : Duration.zero,
-      );
-      consider(quota + b + d - used);
-    }
+        from: from,
+        to: now,
+        own: quota,
+      ).left,
+    );
 
     if (r.weeklyQuota != null) {
       period(r.weeklyQuota!, startOfWeek(now, config.weekStart));
@@ -1131,7 +1168,7 @@ class RuleEngine {
   ///
   /// Today's bonuses given on [deviceId] count in full there; past days,
   /// and today with no device named, count the bonuses given on some
-  /// devices as far as they were used (see [deviceBonuses]).
+  /// devices as far as they were used.
   ///
   /// Empty when the rule has no daily limit on any day.
   List<DayLedger> dailyLedger(
@@ -1199,14 +1236,6 @@ class RuleEngine {
 
       final unlocked = isRuleUnlocked(state, r, day);
       final carry = _carry(r.carryOver, (back) => overrunBack(i, back));
-      final general = bonuses(
-        state,
-        r,
-        childId: childId,
-        from: day,
-        to: end,
-        asOf: end,
-      );
       final used = consumption(state, r, childId: childId, from: day, to: end);
       final available = pots.fold(Duration.zero, (sum, p) => sum + p.left);
 
@@ -1225,29 +1254,27 @@ class RuleEngine {
             }
           }
         }
-        // Time given on one device is not taken by the debt.
-        var room = quota + general - carry;
+        // Extra time given is not taken by the debt.
+        var room = quota - carry;
         if (room < Duration.zero) room = Duration.zero;
         deducted = debt < room ? debt : room;
         debt -= deducted;
       }
 
-      var base = quota + general - carry - deducted;
-      if (base < Duration.zero) base = Duration.zero;
-      final bonus =
-          general +
-          deviceBonuses(
-            state,
-            r,
-            childId: childId,
-            from: day,
-            to: end,
-            asOf: end,
-            deviceId: isToday ? deviceId : null,
-            excess: used > base ? used - base : Duration.zero,
-          );
-      var allowance = quota + bonus - carry - deducted;
-      if (allowance < Duration.zero) allowance = Duration.zero;
+      var own = quota - carry - deducted;
+      if (own < Duration.zero) own = Duration.zero;
+      final balance = _balance(
+        state,
+        r,
+        childId: childId,
+        deviceId: isToday ? deviceId : null,
+        from: day,
+        to: end,
+        own: own,
+        savings: available,
+      );
+      final allowance = balance.left + used;
+      final extra = allowance - own;
 
       var drawn = Duration.zero;
       if (!unlocked && used > allowance) {
@@ -1266,7 +1293,7 @@ class RuleEngine {
       // do not snowball, and against the most generous limit of the day.
       var over = overrunQuota == null
           ? Duration.zero
-          : used - (overrunQuota + bonus) - drawn;
+          : used - (overrunQuota + extra) - drawn;
       if (unlocked || over < Duration.zero) over = Duration.zero;
       overruns.add(over);
 
@@ -1274,9 +1301,7 @@ class RuleEngine {
       // bonuses excluded, within the optional cap on the balance.
       var saved = Duration.zero;
       if (keep > 0 && !isToday) {
-        var base = quota - carry - deducted;
-        if (base < Duration.zero) base = Duration.zero;
-        if (base > used) saved = base - used;
+        if (own > used) saved = own - used;
         if (cap != null) {
           // Pots that expire tonight do not count against the cap.
           final kept = pots
@@ -1294,7 +1319,9 @@ class RuleEngine {
           active: true,
           unlocked: unlocked,
           quota: quota,
-          bonus: bonus,
+          bonus: balance.bonus,
+          caughtUp: extra - balance.bonus,
+          allowance: allowance,
           carriedIn: carry,
           deducted: deducted,
           consumed: used,
@@ -1337,28 +1364,14 @@ class RuleEngine {
     final quota = _overrunQuota(r, day, end);
     if (quota == null || !_ruleActiveOn(r, day)) return Duration.zero;
     if (isRuleUnlocked(state, r, day)) return Duration.zero;
-    final used = consumption(state, r, childId: childId, from: day, to: end);
-    final general = bonuses(
+    final over = -_balance(
       state,
       r,
       childId: childId,
       from: day,
       to: end,
-      asOf: end,
-    );
-    final excess = used - (quota + general);
-    final b =
-        general +
-        deviceBonuses(
-          state,
-          r,
-          childId: childId,
-          from: day,
-          to: end,
-          asOf: end,
-          excess: excess > Duration.zero ? excess : Duration.zero,
-        );
-    final over = used - (quota + b);
+      own: quota,
+    ).left;
     return over > Duration.zero ? over : Duration.zero;
   }
 

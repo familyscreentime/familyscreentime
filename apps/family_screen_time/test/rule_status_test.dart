@@ -56,6 +56,41 @@ void main() {
     expect(st.apps, [('minecraft', min(12)), ('roblox', min(6))]);
   });
 
+  test('extra time given once overrun: the overrun is set apart', () {
+    const rule = Rule(
+      id: 'r',
+      childId: 'emma',
+      appTarget: AppTarget.group('games'),
+      dailyQuota: Duration(minutes: 10),
+    );
+    final st = ruleStatus(
+      engine,
+      FamilyState(
+        rules: const [rule],
+        usage: usage,
+        bonuses: [
+          Bonus.forRule(
+            id: 'b',
+            childId: 'emma',
+            ruleId: 'r',
+            amount: min(15),
+            grantedAt: now,
+            validUntil: addDays(today, 1),
+          ),
+        ],
+      ),
+      rule,
+      childId: 'emma',
+      deviceId: 'd',
+      now: now,
+    );
+    // 18 used of 10, then 15 more.
+    expect(st.remaining, min(15));
+    expect(st.dayTotal, min(33));
+    expect(st.bonusToday, min(15));
+    expect(st.caughtUpToday, min(8));
+  });
+
   test('a tighter weekly limit is flagged', () {
     const rule = Rule(
       id: 'r',

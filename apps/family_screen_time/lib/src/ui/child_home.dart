@@ -443,7 +443,9 @@ class _ChildHomeState extends State<ChildHome> with WidgetsBindingObserver {
                     children: [
                       Text(
                         s.t('usualTime', {
-                          'time': s.duration(total - st.bonusToday),
+                          'time': s.duration(
+                            total - st.bonusToday - st.caughtUpToday,
+                          ),
                         }),
                       ),
                       Chip(

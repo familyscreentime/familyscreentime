@@ -4,8 +4,8 @@ library;
 import 'calendar.dart';
 import 'targets.dart';
 
-/// Extra time granted to a child, to use from the moment it is given: an
-/// overrun at that time is wiped out (see [RuleEngine.remainingQuota]).
+/// Extra time granted to a child, to use from the moment it is given, even
+/// when the time is already overrun (see [RuleEngine.remainingQuota]).
 ///
 /// It targets either one rule ([ruleId]: the UI default, which offers the
 /// limit currently blocking), or every rule of the child with exactly the

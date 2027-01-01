@@ -224,8 +224,9 @@ class DayLedger {
   final Duration quota;
   final Duration bonus;
 
-  /// Overrun wiped out by the bonuses: each one counts from where the child
-  /// stood when it was given (see [RuleEngine.remainingQuota]).
+  /// Time already over the limit when the bonuses were given, added so that
+  /// each one can be used whole (see [RuleEngine.remainingQuota]). It stays
+  /// an [overrun], unless [excused].
   final Duration caughtUp;
 
   /// The day's own time, savings excluded:
@@ -993,8 +994,8 @@ class RuleEngine {
   /// time (plus [savings], spent last), given its bonuses, valued at [to].
   ///
   /// A bonus counts from the situation when it is given: if the time was
-  /// already overrun then (limits lifted for a while, grace), the overrun is
-  /// wiped out first, so that its whole amount can be used.
+  /// already overrun then (limits lifted for a while, grace), that is added
+  /// first, so that its whole amount can be used. The overrun remains one.
   ///
   /// A bonus that is still valid counts in full. An expired bonus only
   /// counts for the part consumed while it was valid (at most its amount),
@@ -1009,7 +1010,7 @@ class RuleEngine {
   ///
   /// The overrun starts [margin] beyond [own] (savings, and what was taken
   /// from the day's quota). Its part made while the rule was lifted is given
-  /// apart, until a bonus wipes it out.
+  /// apart.
   _Balance _balance(
     FamilyState state,
     Rule r, {
@@ -1086,9 +1087,14 @@ class RuleEngine {
     ]);
     Duration positive(Duration d) => d > Duration.zero ? d : Duration.zero;
     Duration excess() => positive(-left);
-    Duration overrun() => positive(-left - margin);
+    // Since the last bonus.
+    var slack = margin;
+    Duration overrun() => positive(-left - slack);
     var excused = Duration.zero;
     var liftedExcess = Duration.zero;
+    // Before it.
+    var overrunBefore = Duration.zero;
+    var excusedBefore = Duration.zero;
 
     // [advance], noting what goes over while lifted.
     void run(DateTime from, DateTime to) {
@@ -1111,6 +1117,14 @@ class RuleEngine {
     for (final b in given) {
       run(since, b.grantedAt);
       since = b.grantedAt;
+      if (b.onAllDevices || here(b)) {
+        // The time starts again from zero, not the overrun.
+        overrunBefore += overrun() - excused;
+        excusedBefore += excused;
+        excused = Duration.zero;
+        final over = positive(-left - savings);
+        slack -= over < slack - savings ? over : slack - savings;
+      }
       if (b.onAllDevices) {
         var amount = b.amount;
         if (!b.isValidAt(to)) {
@@ -1127,15 +1141,14 @@ class RuleEngine {
           bonus += b.amount;
         }
       }
-      if (excused > overrun()) excused = overrun();
       if (liftedExcess > excess()) liftedExcess = excess();
     }
     run(since, to);
     return (
       left: left,
       bonus: bonus,
-      overrun: overrun() - excused,
-      excused: excused,
+      overrun: overrunBefore + overrun() - excused,
+      excused: excusedBefore + excused,
       liftedExcess: liftedExcess,
     );
   }
@@ -1161,8 +1174,9 @@ class RuleEngine {
   /// Week and rolling window: quota + bonus − consumed. Carry-over and
   /// savings only affect the daily period.
   ///
-  /// A bonus counts from the situation when it is given: an overrun at that
-  /// time is wiped out first, so 15 more minutes are 15 minutes to use.
+  /// A bonus counts from the situation when it is given: 15 more minutes are
+  /// 15 minutes to use, even when the time is already overrun (which still
+  /// counts as an overrun for the following days).
   ///
   /// On [deviceId], the bonuses given on that device count in full; with no
   /// device named, as far as they were used.

@@ -18,7 +18,8 @@ class RuleStatus {
   /// device only counts in full here (see [ruleStatus]).
   final Duration bonusToday;
 
-  /// Overrun wiped out by that extra time, included in [dayTotal] too.
+  /// Time already over the limit when that extra time was given, included in
+  /// [dayTotal] too.
   final Duration caughtUpToday;
 
   /// Time counted by the rule today.

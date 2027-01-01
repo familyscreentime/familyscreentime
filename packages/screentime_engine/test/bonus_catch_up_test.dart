@@ -61,7 +61,7 @@ void main() {
     );
   });
 
-  test('the day keeps the bonus given apart from what it wiped out', () {
+  test('what was over before the bonus stays an overrun', () {
     final s = state([bonus(at(5, 11), 15)]);
     final day = engine
         .dailyLedger(s, games, childId: child, now: at(5, 11))
@@ -69,11 +69,68 @@ void main() {
     expect(day.bonus, min(15));
     expect(day.caughtUp, min(30));
     expect(day.allowance, min(105));
-    expect(day.overrun, Duration.zero);
+    expect(day.overrun, min(30));
     expect(
       engine.carriedOver(s, games, childId: child, day: at(6, 0)),
-      Duration.zero,
+      min(30),
     );
+    // The bonus used is none; what goes beyond it is added.
+    Duration carried(int played) => engine.carriedOver(
+      state(
+        [bonus(at(5, 11), 15)],
+        more: [use(tablet, 'minecraft', at(5, 11), played)],
+      ),
+      games,
+      childId: child,
+      day: at(6, 0),
+    );
+    expect(carried(10), min(30));
+    expect(carried(15), min(30));
+    expect(carried(20), min(35));
+  });
+
+  test('made while the limits were lifted, it is none', () {
+    // 30 over while lifted, then 15 given, 5 beyond them, 10 more given.
+    final s =
+        state(
+          [bonus(at(5, 11), 15), bonus(at(5, 12), 10)],
+          more: [use(tablet, 'minecraft', at(5, 11), 20)],
+        ).copyWith(
+          pastLifts: [
+            PastLift(
+              id: 'l',
+              childId: child,
+              from: at(5, 10),
+              until: at(5, 10, 30),
+            ),
+          ],
+        );
+    final day = engine
+        .dailyLedger(s, games, childId: child, now: at(5, 12))
+        .last;
+    expect(day.excused, min(30));
+    expect(day.overrun, min(5));
+    expect(check(s, at(5, 12)).remaining, min(10));
+    expect(engine.carriedOver(s, games, childId: child, day: at(6, 0)), min(5));
+  });
+
+  test('time taken by a carry-over is no overrun, before a bonus or after', () {
+    // 20 over the day before: 40 left of 60. 55 used, 15 given, 15 used:
+    // 70 in all, within 60 and 15. Ten more: 5 beyond.
+    FamilyState day(int last) => FamilyState(
+      rules: [games],
+      usage: [
+        use(tablet, 'minecraft', at(4, 9), 80),
+        use(tablet, 'minecraft', at(5, 9), 55),
+        use(tablet, 'minecraft', at(5, 11), last),
+      ],
+      bonuses: [bonus(at(5, 11), 15)],
+    );
+    Duration over(int last) =>
+        engine.dailyOverrun(day(last), games, childId: child, day: at(5, 0));
+    expect(check(day(0), at(5, 11)).remaining, min(15));
+    expect(over(15), Duration.zero);
+    expect(over(25), min(5));
   });
 
   test('each bonus starts from where the child stands', () {
@@ -123,7 +180,7 @@ void main() {
     }
   });
 
-  test('saved time is used up before anything is wiped out', () {
+  test('saved time is used up before the bonus starts from zero', () {
     final rule = Rule(
       id: 'games',
       childId: child,

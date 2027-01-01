@@ -4,9 +4,9 @@ import 'package:family_screen_time/src/controller.dart';
 import 'package:family_screen_time/src/family.dart';
 import 'package:family_screen_time/src/store.dart';
 import 'package:family_screen_time/src/ui/rule_editor.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:screentime_engine/screentime_engine.dart';
 
 void main() {

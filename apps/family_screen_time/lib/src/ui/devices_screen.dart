@@ -4,7 +4,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:screentime_engine/screentime_engine.dart' show dayOf;
 import 'package:screentime_sync/screentime_sync.dart';
 

@@ -1,8 +1,8 @@
 /// Small editing widgets: a duration picker and a time-range list.
 library;
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:screentime_engine/screentime_engine.dart';
 
 import '../strings.dart';

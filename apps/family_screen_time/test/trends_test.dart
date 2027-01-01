@@ -8,9 +8,9 @@ import 'package:family_screen_time/src/ui/trends_screen.dart';
 import 'package:family_screen_time/src/usage_export.dart';
 import 'package:family_screen_time/src/usage_report.dart';
 import 'package:family_screen_time/src/usage_trends.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:screentime_engine/screentime_engine.dart';
 
 UsageSegment use(

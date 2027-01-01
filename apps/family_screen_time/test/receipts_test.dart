@@ -6,8 +6,8 @@ import 'package:family_screen_time/src/store.dart';
 import 'package:family_screen_time/src/sync/family_sync.dart';
 import 'package:family_screen_time/src/sync/receipts.dart';
 import 'package:family_screen_time/src/ui/changes_screen.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:screentime_engine/screentime_engine.dart';
 import 'package:screentime_sync/screentime_sync.dart';
 

@@ -1,7 +1,7 @@
 /// Creates or edits an app group: a name and a selection of installed apps.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:screentime_engine/screentime_engine.dart' show browserVideoApp;
 
 import '../controller.dart';

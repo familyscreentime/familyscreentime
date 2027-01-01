@@ -166,6 +166,10 @@ class Monitor {
   );
 
   Future<void> _load() async {
+    // The use so far goes by the rules it was made under.
+    if (_family.state.rules.any((r) => r.extraTime)) {
+      await _closeOpen(DateTime.now());
+    }
     _settings = await store.loadSettings();
     _s = S.of(_settings!.language);
     _family = await _familyHere();
@@ -431,7 +435,7 @@ class Monitor {
     final packages = singleAppTargets(_family.state.rules);
     if (packages.isEmpty) return;
     try {
-      final info = await const PlatformApi().appInfo(packages);
+      final info = await const PlatformApi().appInfo(packages, icons: false);
       // Apps installed only on the family's other devices.
       final shared = _log?.sharedApps(
         packages.where((p) => !info.containsKey(p)),
@@ -728,18 +732,18 @@ class Monitor {
   }) async {
     final settings = _settings;
     if (settings == null || settings.childId == null) return;
-    var from = start;
-    while (end.difference(from) >= const Duration(seconds: 1)) {
-      final midnight = addDays(dayOf(from), 1);
-      final to = end.isAfter(midnight) ? midnight : end;
-      final segment = UsageSegment.device(
-        childId: settings.childId!,
-        deviceId: settings.deviceId,
-        appId: app,
-        start: from,
-        end: to,
-        activity: activity,
-      );
+    if (end.difference(start) < const Duration(seconds: 1)) return;
+    final use = UsageSegment.device(
+      childId: settings.childId!,
+      deviceId: settings.deviceId,
+      appId: app,
+      start: start,
+      end: end,
+      activity: activity,
+    );
+    // The hours given on top of the general time apart.
+    final pieces = RuleEngine(_family.config).markOnTop(_family.state, use);
+    for (final segment in pieces.expand(splitByDay)) {
       _usage.add(segment);
       await store.appendUsage(segment);
       try {
@@ -747,7 +751,6 @@ class Monitor {
       } on Object catch (e) {
         debugPrint('Use not recorded in the family log: $e');
       }
-      from = to;
     }
   }
 
@@ -837,30 +840,33 @@ class Monitor {
     }
 
     final start = _openStart;
+    final s = _family.state;
+    final engine = RuleEngine(_family.config);
     final usage = [
       ..._usage,
-      if (start != null && now.isAfter(start))
-        UsageSegment.device(
-          childId: settings.childId!,
-          deviceId: settings.deviceId,
-          appId: _recordAs ?? app,
-          start: start,
-          end: now,
-        ),
-      // The apps beside it count too.
-      for (final e in _alsoOpen.entries)
-        if (now.isAfter(e.value))
+      for (final open in [
+        if (start != null && now.isAfter(start))
           UsageSegment.device(
             childId: settings.childId!,
             deviceId: settings.deviceId,
-            appId: e.key,
-            start: e.value,
+            appId: _recordAs ?? app,
+            start: start,
             end: now,
           ),
+        // The apps beside it count too.
+        for (final e in _alsoOpen.entries)
+          if (now.isAfter(e.value))
+            UsageSegment.device(
+              childId: settings.childId!,
+              deviceId: settings.deviceId,
+              appId: e.key,
+              start: e.value,
+              end: now,
+            ),
+      ])
+        ...engine.markOnTop(s, open),
     ];
-    final s = _family.state;
     final state = s.copyWith(usage: usage);
-    final engine = RuleEngine(_family.config);
     final d = engine.evaluate(
       state,
       childId: settings.childId!,
@@ -1041,7 +1047,12 @@ class Monitor {
       policy: policy,
       stretchStart: _eyeStretch(usage, settings, policy, now),
       now: now,
-      blockSoon: left != null && left <= eyeBlockSoon,
+      // In grace, the block comes next whatever the time left: the break
+      // would hide the warning, and its veil would end the grace (only for
+      // an app used without a pause).
+      blockSoon:
+          d.reason == Reason.gracePeriod ||
+          (left != null && left <= eyeBlockSoon),
     );
     switch (step.kind) {
       case EyeStepKind.none:
@@ -1212,11 +1223,12 @@ class Monitor {
       'settingsMessage': out ? message : _s.t('settingsClosedParent'),
       'open': _s.t('lockOpen'),
       // Apps that stay open on a locked device: those at any hour, and
-      // those within the hours while it is within the hours.
+      // those within the hours while it is within the hours, and those a
+      // rule keeps open beyond the general hours.
       // Only those installed here: the lock screen has no button for an
       // app it cannot open (the dialer of the child's tablet, on their PC).
       'exempt': await _installedHere(
-        [
+        {
           ..._family.config.alwaysAllowedFor(childId),
           for (final app in _family.config.allowedInHoursFor(childId))
             if (engine
@@ -1229,7 +1241,8 @@ class Monitor {
                 )
                 .allowed)
               app,
-        ]..sort(),
+          ..._openBeyondHours(engine, state, childId, settings.deviceId, now),
+        }.toList()..sort(),
       ),
     };
     final key = lock.toString();
@@ -1237,6 +1250,37 @@ class Monitor {
     _lockSent = key;
     await _channel.invokeMethod('lockState', lock);
   }
+
+  /// The apps that a rule's added hours ([Rule.extraHours]) keep open at
+  /// [now], while the hours of all apps are over.
+  Set<String> _openBeyondHours(
+    RuleEngine engine,
+    FamilyState state,
+    String childId,
+    String deviceId,
+    DateTime now,
+  ) => {
+    for (final r in state.rules)
+      if (r.childId == childId && (r.extraHours?.allows(now) ?? false))
+        for (final app in switch (r.appTarget.kind) {
+          TargetKind.all => const <String>{},
+          TargetKind.group =>
+            _family.config.appGroups[r.appTarget.id] ?? const <String>{},
+          TargetKind.single => {r.appTarget.id!},
+        })
+          // The browsers' videos are not an app to open.
+          if (app != browserVideoApp &&
+              engine
+                  .evaluate(
+                    state,
+                    childId: childId,
+                    deviceId: deviceId,
+                    appId: app,
+                    now: now,
+                  )
+                  .allowed)
+            app,
+  };
 
   /// The apps of the last [_installedHere] question, and those of them
   /// installed here.
@@ -1250,7 +1294,10 @@ class Monitor {
     final key = apps.join('|');
     if (key != _installedAsked) {
       try {
-        _installed = (await const PlatformApi().appInfo(apps)).keys.toSet();
+        _installed = (await const PlatformApi().appInfo(
+          apps,
+          icons: false,
+        )).keys.toSet();
         _installedAsked = key;
       } on Object {
         return apps;

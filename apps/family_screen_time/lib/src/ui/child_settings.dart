@@ -40,7 +40,7 @@ class _ChildSettingsState extends State<ChildSettings> {
     };
     final targets = {
       for (final r in controller.activeChildRules)
-        if (r.hasQuota || r.schedule != null) r.appTarget,
+        if (r.hasSettings) r.appTarget,
     }.toList();
     return targets..sort((a, b) {
       final byKind = rank(a).compareTo(rank(b));

@@ -755,6 +755,105 @@ void main() {
       expect(lock['exempt'], ['notepad.exe']);
     });
 
+    test('a locked device leaves open the apps with added hours', () async {
+      final family = await store.loadFamily();
+      final always = WeeklySchedule.everyDay(const [TimeRange(0, 1440)]);
+      await store.saveFamily(
+        family.copyWith(
+          outOfTime: OutOfTime.device,
+          state: FamilyState(
+            rules: [
+              Rule(
+                id: 'all',
+                childId: 'emma',
+                schedule: WeeklySchedule(const {}),
+              ),
+              Rule(
+                id: 'games',
+                childId: 'emma',
+                appTarget: const AppTarget.group('games'),
+                extraHours: always,
+              ),
+              // No time left for it: closed all the same.
+              Rule(
+                id: 'books',
+                childId: 'emma',
+                appTarget: const AppTarget.app('books'),
+                dailyQuota: Duration.zero,
+                extraHours: always,
+              ),
+              // Another child's.
+              Rule(
+                id: 'other',
+                childId: 'tom',
+                appTarget: const AppTarget.app('music'),
+                extraHours: always,
+              ),
+            ],
+          ),
+        ),
+      );
+      await send('reload', null);
+      await send('foreground', {'package': 'youtube'});
+      expect(calls.where((c) => c.method == 'block'), isNotEmpty);
+      final lock =
+          calls.lastWhere((c) => c.method == 'lockState').arguments
+              as Map<Object?, Object?>;
+      expect(lock['deviceLocked'], isTrue);
+      expect(lock['exempt'], contains('minecraft'));
+      expect(lock['exempt'], isNot(contains('books')));
+      expect(lock['exempt'], isNot(contains('music')));
+      calls.clear();
+      await send('foreground', {'package': 'minecraft'});
+      expect(calls.where((c) => c.method == 'block'), isEmpty);
+    });
+
+    test('time on top is recorded apart, and stays so', () async {
+      if (!todayOnly) return markTestSkipped('too close to midnight');
+      final family = await store.loadFamily();
+      const all = Rule(
+        id: 'all',
+        childId: 'emma',
+        dailyQuota: Duration(minutes: 30),
+      );
+      Future<void> rules(List<Rule> rules) async {
+        await store.saveFamily(
+          family.copyWith(
+            outOfTime: OutOfTime.device,
+            state: FamilyState(rules: rules),
+          ),
+        );
+        await send('reload', null);
+      }
+
+      await use(31);
+      await rules([
+        all,
+        Rule(
+          id: 'books',
+          childId: 'emma',
+          appTarget: const AppTarget.app('books'),
+          extraHours: WeeklySchedule.everyDay(const [TimeRange(0, 1440)]),
+          extraTime: true,
+        ),
+      ]);
+      calls.clear();
+      await send('foreground', {'package': 'books'});
+      expect(calls.where((c) => c.method == 'block'), isEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      // The rule goes: closed, but the time stays on top.
+      await rules([all]);
+      expect(calls.where((c) => c.method == 'block'), isNotEmpty);
+      final books = [
+        for (final u in await store.loadUsage(
+          since: DateTime.now().subtract(const Duration(days: 1)),
+        ))
+          if (u.appId == 'books') u,
+      ];
+      expect(books, isNotEmpty);
+      expect(books.first.onTopFor, TargetKind.single);
+    });
+
     test('the device locks only once the app in grace is left', () async {
       if (!todayOnly) return markTestSkipped('too close to midnight');
       final family = await store.loadFamily();
@@ -906,6 +1005,20 @@ void main() {
       await earlier(4);
       await send('reload', null);
       expect(warnings(), ['Temps dépassé : fermeture dans 8 min']);
+    });
+
+    test('no eye break during grace: the time to finish is kept', () async {
+      if (!todayOnly) return markTestSkipped('too close to midnight');
+      // More than 20 minutes in a row: an eye break is due as well.
+      await prepare(usedMinutes: 32);
+      await send('foreground', {'package': 'minecraft'});
+      expect(warnings(), ['Temps dépassé : fermeture dans 8 min']);
+      expect(calls.where((c) => c.method == 'eyeNotice'), isEmpty);
+      await send('eyeBreak', {'action': 'now'});
+      expect(calls.where((c) => c.method == 'eyeVeil'), isEmpty);
+      await Future<void>.delayed(const Duration(seconds: 6));
+      await send('reload', null);
+      expect(calls.where((c) => c.method == 'block'), isEmpty);
     });
 
     test('grace is only for the app in use when time ran out', () async {

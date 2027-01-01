@@ -109,6 +109,45 @@ void main() {
       expect(check(c, now).reason, Reason.withinLimits);
     });
 
+    test('put back, the time they were lifted is kept', () async {
+      final c = controller();
+      await c.setDayUnlocked(true, now: now);
+      expect(c.family.state.dayUnlocks.single.from, now);
+      final end = now.add(const Duration(minutes: 30));
+      await c.setDayUnlocked(false, now: end);
+      expect(c.dayUnlocked(end), isFalse);
+      final lift = c.family.state.pastLifts.single;
+      expect((lift.childId, lift.appTarget), ('emma', null));
+      expect((lift.from, lift.until), (now, end));
+      // Lifted again: the first time is still known.
+      final again = end.add(const Duration(hours: 1));
+      await c.setDayUnlocked(true, now: again);
+      await c.setDayUnlocked(false, now: again.add(const Duration(hours: 1)));
+      expect(c.family.state.pastLifts, hasLength(2));
+    });
+
+    test('only total screen time lifted: not "restrictions lifted"', () async {
+      final c = controller(
+        state: FamilyState(
+          rules: [games],
+          dayUnlocks: [
+            DayUnlock(
+              id: 'u',
+              childId: 'emma',
+              day: now,
+              appTarget: const AppTarget.all(),
+            ),
+          ],
+        ),
+      );
+      expect(c.dayUnlocked(now), isFalse);
+      expect(c.totalUnlocked(now), isTrue);
+      expect(check(c, now).reason, Reason.withinLimits);
+      await c.setDayUnlocked(false, now: now);
+      expect(c.totalUnlocked(now), isFalse);
+      expect(c.family.state.dayUnlocks, isEmpty);
+    });
+
     test('a block holds until its end or until lifted', () async {
       final c = controller();
       await c.blockNow(
@@ -442,6 +481,89 @@ void main() {
     final d = check(c, evening);
     expect(d.allowed, isTrue);
     expect(d.remaining, const Duration(minutes: 30));
+  });
+
+  testWidgets('time given after a lift opens what is used up, total included', (
+    tester,
+  ) async {
+    const total = Rule(
+      id: 'total',
+      childId: 'emma',
+      dailyQuota: Duration(minutes: 40),
+    );
+    // Today: the use read from disk is the recent one only.
+    final now = dayOf(DateTime.now()).add(const Duration(hours: 14));
+    // An hour of games, the limits being lifted for a while, then put back.
+    final usage = [
+      UsageSegment.device(
+        childId: 'emma',
+        deviceId: 'd',
+        appId: 'minecraft',
+        start: now.subtract(const Duration(minutes: 90)),
+        end: now.subtract(const Duration(minutes: 30)),
+      ),
+    ];
+    await tester.runAsync(() => LocalStore(dir).appendUsage(usage.single));
+    final c = AppController(
+      LocalStore(dir),
+      const AppSettings(deviceId: 'd', language: 'fr', childId: 'emma'),
+      const FamilyData(
+        children: [Child(id: 'emma', name: 'Emma')],
+        config: FamilyConfig(
+          appGroups: {
+            'games': {'minecraft'},
+          },
+        ),
+        state: FamilyState(rules: [games, total]),
+        groupNames: {'games': 'Jeux'},
+      ),
+    );
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: QuickActions(controller: c, clock: () => now),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Donner du temps en plus'));
+    for (
+      var i = 0;
+      i < 200 && find.text('Donner 15 min').evaluate().isEmpty;
+      i++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Donner 15 min'));
+    // One bonus after the other, each written to disk.
+    for (var i = 0; i < 200 && c.family.state.bonuses.length < 2; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(c.family.state.bonuses.map((b) => b.ruleId).toSet(), {
+      'games',
+      'total',
+    });
+    final d = RuleEngine(c.family.config).evaluate(
+      c.family.state.copyWith(usage: usage),
+      childId: 'emma',
+      deviceId: 'd',
+      appId: 'minecraft',
+      now: now,
+    );
+    expect(d.allowed, isTrue);
+    expect(d.remaining, const Duration(minutes: 15));
   });
 
   testWidgets('the parent gives time, lifts and blocks from one place', (

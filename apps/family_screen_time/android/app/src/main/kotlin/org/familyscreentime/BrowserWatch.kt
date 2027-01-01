@@ -25,6 +25,13 @@ import android.view.accessibility.AccessibilityEvent
  * what starts while the browser is in front is taken as the browser's;
  * what was already playing is counted apart (music from another app),
  * unless its player started while the browser was in front.
+ *
+ * Keyboards that click (Facemoji and the like) play their sounds as media,
+ * in the browser in front. So sound that begins while a keyboard is on
+ * screen, or just went, waits: it is the browser's only if it still plays
+ * once the keyboard has gone (a video started from a search), or plays on
+ * without a break for [KEYBOARD_CONFIRM_MS] (a video watched with the
+ * keyboard open). Clicks stop between keys, and when the typing does.
  */
 internal class BrowserWatch(
     private val context: Context,
@@ -41,6 +48,8 @@ internal class BrowserWatch(
      * plays now (see [SoundSources.playsFrom]).
      */
     private val startedIn: (String) -> Boolean = { false },
+    /** Whether a keyboard is on screen now. */
+    private val keyboard: () -> Boolean = { false },
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -65,6 +74,17 @@ internal class BrowserWatch(
     private var playing = false
     private var playingHere = false
     private var lastCheck = 0L
+
+    /**
+     * Sound the browser would own, begun while a keyboard was on screen:
+     * keys clicking, or a video. Since when it plays without a break, and
+     * for how long it played, counted as the browser's once it is.
+     */
+    private var waitingSince = 0L
+    private var waitingMs = 0L
+
+    /** When a keyboard was last seen on screen. */
+    private var keyboardAt = 0L
 
     private val tick = object : Runnable {
         override fun run() {
@@ -111,6 +131,8 @@ internal class BrowserWatch(
         // Sound already playing belongs to some other app.
         playing = audio.isMusicActive
         playingHere = false
+        waitingSince = 0
+        waitingMs = 0
         lastCheck = SystemClock.elapsedRealtime()
         main.postDelayed(tick, TICK_MS)
     }
@@ -138,18 +160,44 @@ internal class BrowserWatch(
         val now = SystemClock.elapsedRealtime()
         val elapsed = now - lastCheck
         lastCheck = now
+        val waiting = waitingSince != 0L
         if (playing) {
-            if (playingHere) mediaMs += elapsed else otherMediaMs += elapsed
+            when {
+                playingHere -> mediaMs += elapsed
+                waiting -> waitingMs += elapsed
+                else -> otherMediaMs += elapsed
+            }
         }
         val active = audio.isMusicActive
         val before = playingHere
         val pkg = current
-        if (active && !playing) playingHere = true
-        // Already playing when the browser came in front, but started in
-        // it: the browser's own video, still playing after a short visit
-        // elsewhere (the home screen a block sent the child to, say).
-        if (active && !playingHere && pkg != null && startedIn(pkg)) playingHere = true
-        if (!active) playingHere = false
+        if (pkg != null && keyboard()) keyboardAt = now
+        val typing = keyboardAt != 0L && now - keyboardAt <= KEYBOARD_GRACE_MS
+        // Sound begun now, or already playing when the browser came in
+        // front but started in it: the browser's own video, still playing
+        // after a short visit elsewhere (the home screen a block sent the
+        // child to, say).
+        val claimed = active && !playingHere &&
+            (!playing || waiting || (pkg != null && startedIn(pkg)))
+        if (claimed) {
+            if (!waiting && typing) {
+                waitingSince = now
+                waitingMs = 0
+            } else if (!typing || now - waitingSince >= KEYBOARD_CONFIRM_MS) {
+                // No keyboard, or the sound outlived it: the browser's,
+                // since it began.
+                playingHere = true
+                if (waiting) mediaMs += waitingMs
+                waitingSince = 0
+                waitingMs = 0
+            }
+        }
+        if (!active) {
+            playingHere = false
+            // A break: keys clicking, not a video.
+            waitingSince = 0
+            waitingMs = 0
+        }
         playing = active
         if (pkg != null && playingHere != before) media(pkg, playingHere)
     }
@@ -193,6 +241,14 @@ internal class BrowserWatch(
 
         /** Scrolls further apart than this are separate gestures. */
         private const val BURST_GAP_MS = 1_000L
+
+        /**
+         * Sound begun with a keyboard on screen is a video once it still
+         * plays this long after the keyboard went (the last key's click
+         * then over), or once it plays this long without a break.
+         */
+        private const val KEYBOARD_GRACE_MS = 2_000L
+        private const val KEYBOARD_CONFIRM_MS = 15_000L
         private const val BROWSERS_TTL_MS = 10 * 60 * 1000L
 
         /** A web address no app claims for itself: only browsers open it. */

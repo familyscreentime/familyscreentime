@@ -65,6 +65,7 @@ internal object Enforcer {
 
     /** Apps blocked lately, with the notice shown, for while the monitor is away. */
     private val recentBlocks = HashMap<String, Pair<Long, Bundle>>()
+    private const val MEMORY_LOG_MS = 20_000L
     private const val RECENT_BLOCK_MS = 3 * 60 * 60 * 1000L
 
     private var started = false
@@ -89,7 +90,11 @@ internal object Enforcer {
             },
             onVeilEnd = { done -> veilEnd(done) },
         )
-        soundSources = SoundSources(app) { lastForeground }
+        soundSources = SoundSources(
+            app,
+            front = { lastForeground },
+            keyboard = { ForegroundAccessibilityService.instance?.keyboardShown() == true },
+        )
         soundSources.onChange = { keepSilent() }
         browserWatch = BrowserWatch(
             app,
@@ -104,6 +109,7 @@ internal object Enforcer {
                 )
             },
             startedIn = { pkg -> soundSources.playsFrom(pkg) },
+            keyboard = { ForegroundAccessibilityService.instance?.keyboardShown() == true },
         )
         volume = VolumeGuard(app)
         Shared.createChannels(app)
@@ -326,13 +332,34 @@ internal object Enforcer {
     fun monitorConnected(messenger: Messenger) {
         monitor = messenger
         Diag.i("Monitor connected")
+        main.removeCallbacks(restartMonitor)
+        restarts.connected(SystemClock.elapsedRealtime())
+        MonitorHold.hold(app)
+        main.removeCallbacks(memoryLog)
+        main.postDelayed(memoryLog, MEMORY_LOG_MS)
         sendStatus()
     }
 
     fun monitorGone() {
         monitor = null
         Diag.w("Monitor gone")
+        if (!Health.monitorWanted(app)) return
+        // Android starts it again too, but later each time it stops it
+        // (up to minutes): asked at once here, nothing is missed meanwhile.
+        main.removeCallbacks(restartMonitor)
+        main.postDelayed(restartMonitor, restarts.gone(SystemClock.elapsedRealtime()))
+        // Memory is short: this process may be the next to go.
+        Watchdog.soon(app, Watchdog.BOTH_GONE_MS)
     }
+
+    private val restarts = RestartDelay()
+
+    private val restartMonitor = Runnable {
+        if (monitor == null && Health.monitorWanted(app)) MonitorService.start(app)
+    }
+
+    /** This process's memory and rank, in the diagnostic log. */
+    private val memoryLog = Runnable { Health.logMemory() }
 
     val monitorConnected: Boolean get() = monitor != null
 
@@ -367,6 +394,7 @@ internal object Enforcer {
             "block" -> block(data)
             "unblock" -> {
                 recentBlocks.clear()
+                uncoverWindows()
                 BlockActivity.dismiss()
                 blockNotice.hide()
             }
@@ -459,15 +487,19 @@ internal object Enforcer {
             "Block $app: ${data.getString("title")}" +
                 if (ForegroundAccessibilityService.instance == null) " (no accessibility)" else "",
         )
-        if (app != null) recentBlocks[app] = SystemClock.elapsedRealtime() to Bundle(data)
-        val title = data.getString("title") ?: ""
-        val message = data.getString("message") ?: ""
-        val closed = data.getString("closed")
-        val text = if (closed != null && app != null) {
-            "$message\n${closed.replace("{app}", appLabel(app))}"
-        } else {
-            message
+        if (app != null) {
+            recentBlocks[app] = SystemClock.elapsedRealtime() to Bundle(data)
+            // Its window may stay on screen all the same: looked at again.
+            watchWindows()
+            // Already covered, its window not closing: the cover says it,
+            // with no notice every 30 s.
+            if (app != lastForeground && app in covers) {
+                closePictureInPicture(app)
+                return
+            }
         }
+        val title = data.getString("title") ?: ""
+        val text = noticeText(data, app)
         val ok = data.getString("ok") ?: "OK"
         val home = data.getString("home") ?: "OK"
         val open = data.getString("open") ?: "Family Screen Time"
@@ -521,6 +553,116 @@ internal object Enforcer {
         }
     }
 
+    /** The block notice's text: why, and that [app] was closed. */
+    private fun noticeText(data: Bundle, app: String?): String {
+        val message = data.getString("message") ?: ""
+        val closed = data.getString("closed")
+        return if (closed != null && app != null) {
+            "$message\n${closed.replace("{app}", appLabel(app))}"
+        } else {
+            message
+        }
+    }
+
+    private var windowWatchPending = false
+    private var coverPending = false
+
+    /**
+     * Blocked apps whose window would not go, as last seen, with the cover
+     * over it (see [stubbornWindows]).
+     */
+    private val covers = HashMap<String, WindowCover>()
+
+    /** Looks shortly whether the windows of the apps just blocked went. */
+    private fun watchWindows(delay: Long = WINDOW_WATCH_MS) {
+        if (windowWatchPending) return
+        windowWatchPending = true
+        main.postDelayed(windowWatch, delay)
+    }
+
+    private val windowWatch = Runnable {
+        windowWatchPending = false
+        if (stubbornWindows()) watchWindows(WINDOW_FOLLOW_MS)
+    }
+
+    /**
+     * The windows of the apps the monitor blocked a moment ago that are
+     * still on screen beside the one in front: a floating video window
+     * Android would not dismiss (a Samsung on Android 16 ignores the
+     * request), a pop-up or split-screen window, which going home does not
+     * close. Each is covered by an opaque box that follows it, so the video
+     * cannot be watched; the block notice says why the first time. What
+     * plays is stopped (audio focus taken, and the pause key), again each
+     * time it plays again. Whether one is still there, to look again
+     * shortly.
+     *
+     * The monitor says it again at each evaluation (at least every 30 s)
+     * while the app has no time left: a block older than [FRESH_BLOCK_MS]
+     * no longer counts (time given since, or the monitor away).
+     */
+    private fun stubbornWindows(): Boolean {
+        val accessibility = ForegroundAccessibilityService.instance
+        if (accessibility == null || !screenOn || phoneCall || ProtectionGuard.allowed()) {
+            uncoverWindows()
+            return false
+        }
+        val now = SystemClock.elapsedRealtime()
+        val seen = HashSet<String>()
+        for ((pkg, block) in recentBlocks.toList()) {
+            val (at, data) = block
+            // In front: the monitor's block screen deals with it.
+            if (now - at > FRESH_BLOCK_MS || pkg == lastForeground) continue
+            val bounds = accessibility.windowBoundsOf(pkg) ?: continue
+            seen.add(pkg)
+            accessibility.closePictureInPicture { it == pkg }
+            val title = data.getString("title") ?: ""
+            val first = pkg !in covers
+            if (first) Diag.w("Window of $pkg still on screen after its block: covered")
+            covers.getOrPut(pkg) { WindowCover(app) }.show(bounds, title)
+            // Android does not say which app plays: whatever plays is
+            // stopped while the window stays (music too, until it is closed).
+            if (audio().isMusicActive) silenceWindows()
+            if (first && !deviceLocked) {
+                val text = noticeText(data, pkg)
+                val shown = blockNotice.show(
+                    title,
+                    text,
+                    data.getString("ok") ?: "OK",
+                    data.getString("open") ?: "Family Screen Time",
+                    opaque = true,
+                )
+                if (!shown) warn(title, text)
+            }
+        }
+        for (pkg in covers.keys.toList()) {
+            if (pkg !in seen) covers.remove(pkg)?.hide()
+        }
+        if (seen.isEmpty()) releaseFocus(::windowFocus)
+        return seen.isNotEmpty()
+    }
+
+    /** The covers go, and the audio focus they held. */
+    private fun uncoverWindows() {
+        for (c in covers.values) c.hide()
+        covers.clear()
+        releaseFocus(::windowFocus)
+    }
+
+    /** Audio focus held while a blocked app's window stays (see [stubbornWindows]). */
+    private var windowFocus: Any? = null
+
+    /**
+     * Stops what plays beside a covered window: players that heed the audio
+     * focus stop when it is taken (and do not start again by themselves),
+     * the others get the pause key. Taken back by a player started again:
+     * asked again.
+     */
+    private fun silenceWindows() {
+        releaseFocus(::windowFocus)
+        windowFocus = takeFocus()
+        pauseMedia()
+    }
+
     /** Closes [pkg]'s floating video window, if it has one. */
     private fun closePictureInPicture(pkg: String) {
         ForegroundAccessibilityService.instance?.closePictureInPicture { it == pkg }
@@ -532,6 +674,15 @@ internal object Enforcer {
      * say).
      */
     fun checkPictureInPicture() {
+        // A covered window moved, or went: the cover follows, once the
+        // windows settle (the cover's own changes come here too).
+        if (covers.isNotEmpty() && !coverPending) {
+            coverPending = true
+            main.postDelayed({
+                coverPending = false
+                if (covers.isNotEmpty()) stubbornWindows()
+            }, COVER_FOLLOW_MS)
+        }
         if (ProtectionGuard.allowed() || recentBlocks.isEmpty()) return
         val now = SystemClock.elapsedRealtime()
         ForegroundAccessibilityService.instance?.closePictureInPicture { pkg ->
@@ -636,8 +787,23 @@ internal object Enforcer {
         Diag.i("Media paused: the device is locked")
         // Taken back by the player that started: asked again.
         releaseLockFocus()
+        lockFocus = takeFocus()
+        // Players without a care for the focus: the pause key too.
+        pauseMedia()
+    }
+
+    private val lockFocusListener =
+        android.media.AudioManager.OnAudioFocusChangeListener { }
+
+    private fun releaseLockFocus() = releaseFocus(::lockFocus)
+
+    /**
+     * Takes the audio focus for media, so that players that heed it stop;
+     * what to give back later, or `null` when it was refused.
+     */
+    private fun takeFocus(): Any? {
         val audio = audio()
-        try {
+        return try {
             if (Build.VERSION.SDK_INT >= 26) {
                 val request = android.media.AudioFocusRequest.Builder(
                     android.media.AudioManager.AUDIOFOCUS_GAIN,
@@ -652,7 +818,9 @@ internal object Enforcer {
                 if (audio.requestAudioFocus(request) ==
                     android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED
                 ) {
-                    lockFocus = request
+                    request
+                } else {
+                    null
                 }
             } else {
                 @Suppress("DEPRECATION")
@@ -662,22 +830,21 @@ internal object Enforcer {
                         android.media.AudioManager.AUDIOFOCUS_GAIN,
                     ) == android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED
                 ) {
-                    lockFocus = lockFocusListener
+                    lockFocusListener
+                } else {
+                    null
                 }
             }
         } catch (e: Exception) {
-            // The pause key below, then.
+            // The pause key, then.
+            null
         }
-        // Players without a care for the focus: the pause key too.
-        pauseMedia()
     }
 
-    private val lockFocusListener =
-        android.media.AudioManager.OnAudioFocusChangeListener { }
-
-    private fun releaseLockFocus() {
-        val focus = lockFocus ?: return
-        lockFocus = null
+    /** Gives back the audio focus held in [holder], if any. */
+    private fun releaseFocus(holder: kotlin.reflect.KMutableProperty0<Any?>) {
+        val focus = holder.get() ?: return
+        holder.set(null)
         val audio = audio()
         try {
             if (Build.VERSION.SDK_INT >= 26 && focus is android.media.AudioFocusRequest) {
@@ -703,6 +870,7 @@ internal object Enforcer {
      */
     private fun warn(title: String, text: String, until: Long? = null, eyeBreak: Boolean = false) {
         val shown = banner.show(title, text)
+        Diag.i("Warning ${if (shown) "on screen" else "as a notification"}: $title")
         val builder = Shared.builder(app, if (shown) Shared.SHOWN_WARNING_CHANNEL else Shared.WARNING_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle(title)
@@ -891,6 +1059,21 @@ internal object Enforcer {
 
     /** How long after a block a floating video window of the app is closed. */
     private const val PIP_WATCH_MS = 10 * 60 * 1000L
+
+    /**
+     * When to look whether a blocked app's window went: after the
+     * floating window checks ([PIP_CHECKS_MS]), then as often while it stays.
+     */
+    private const val WINDOW_WATCH_MS = 3_500L
+
+    /** How often a covered window is looked at again, while it stays. */
+    private const val WINDOW_FOLLOW_MS = 2_000L
+
+    /** How soon a cover follows its window after a change of windows. */
+    private const val COVER_FOLLOW_MS = 150L
+
+    /** How long a block from the monitor counts for a window that stays. */
+    private const val FRESH_BLOCK_MS = 45_000L
     private const val TAG = "FamilyScreenTime"
     private const val SAFETY_POLL_MS = 1_000L
 

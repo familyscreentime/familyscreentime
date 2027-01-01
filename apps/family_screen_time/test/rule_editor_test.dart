@@ -103,6 +103,96 @@ void main() {
     expect(saved.allows(DateTime(2026, 10, 24, 15)), isTrue);
   });
 
+  testWidgets('a group can be given hours beyond the general ones', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 7000);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('org.familyscreentime/platform'),
+          (_) async => null,
+        );
+    final dir = Directory.systemTemp.createTempSync('fst');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    const rule = Rule(
+      id: 'books',
+      childId: 'emma',
+      appTarget: AppTarget.group('g'),
+    );
+    final controller = AppController(
+      LocalStore(dir),
+      const AppSettings(deviceId: 'd', language: 'fr', childId: 'emma'),
+      const FamilyData(
+        children: [Child(id: 'emma', name: 'Emma')],
+        config: FamilyConfig(
+          appGroups: {
+            'g': {'kindle'},
+          },
+        ),
+        state: FamilyState(rules: [rule]),
+        groupNames: {'g': 'Lecture'},
+      ),
+    );
+    Future<void> open(Rule? rule, AppTarget? target) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => RuleEditor(
+                    controller: controller,
+                    rule: rule,
+                    initialTarget: target,
+                  ),
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+    }
+
+    // Total screen time holds the general hours: nothing to extend.
+    await open(null, const AppTarget.all());
+    expect(find.text('Élargir les horaires'), findsNothing);
+
+    await open(rule, null);
+    await tester.tap(find.text('Élargir les horaires'));
+    await tester.pumpAndSettle();
+    expect(find.text('20:00–21:00'), findsNWidgets(7));
+    // Counted in the general limits unless the parent says otherwise.
+    expect(find.textContaining('compte dans la limite'), findsOneWidget);
+    await tester.tap(find.text('Temps en plus'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('pas décompté'), findsOneWidget);
+    await tester.tap(find.text('Lundi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pas d\'horaire en plus'));
+    await tester.pumpAndSettle();
+    expect(find.text('20:00–21:00'), findsNWidgets(6));
+
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Enregistrer'));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pumpAndSettle();
+
+    final saved = controller.family.state.rules.single;
+    expect(saved.schedule, isNull);
+    final extra = saved.extraHours!;
+    expect(extra.allows(DateTime(2026, 10, 19, 20, 30)), isFalse); // Monday
+    expect(extra.allows(DateTime(2026, 10, 20, 20, 30)), isTrue); // Tuesday
+    expect(saved.extraTime, isTrue);
+    expect(controller.summaryOf(saved), 'horaires élargis, temps en plus');
+  });
+
   testWidgets('daily time can differ for each weekday', (tester) async {
     tester.view.physicalSize = const Size(1080, 4000);
     tester.view.devicePixelRatio = 2.75;

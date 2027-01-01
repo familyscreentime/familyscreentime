@@ -18,6 +18,9 @@ class RuleStatus {
   /// device only counts in full here (see [ruleStatus]).
   final Duration bonusToday;
 
+  /// Overrun wiped out by that extra time, included in [dayTotal] too.
+  final Duration caughtUpToday;
+
   /// Time counted by the rule today.
   final Duration usedToday;
 
@@ -34,6 +37,9 @@ class RuleStatus {
   /// Today's allowed time ranges, when the rule has set hours.
   final List<TimeRange>? rangesToday;
 
+  /// Ranges the rule adds to the general hours today, when it adds some.
+  final List<TimeRange>? extraToday;
+
   /// Apps counted by the rule today, most used first.
   final List<(String, Duration)> apps;
 
@@ -42,11 +48,13 @@ class RuleStatus {
     required this.remaining,
     required this.dayTotal,
     this.bonusToday = Duration.zero,
+    this.caughtUpToday = Duration.zero,
     required this.usedToday,
     this.awayToday = Duration.zero,
     required this.limitedByPeriod,
     required this.savingsLeft,
     required this.rangesToday,
+    this.extraToday,
     required this.apps,
   });
 }
@@ -76,6 +84,7 @@ RuleStatus ruleStatus(
   Duration? dayTotal;
   Duration? dayLeft;
   var bonus = Duration.zero;
+  var caughtUp = Duration.zero;
   if (r.hasDailyQuota) {
     final day = engine
         .dailyLedger(state, r, childId: childId, deviceId: deviceId, now: now)
@@ -84,6 +93,7 @@ RuleStatus ruleStatus(
       dayTotal = day.allowance + day.savingsAvailable;
       dayLeft = dayTotal - day.consumed;
       bonus = day.bonus;
+      caughtUp = day.caughtUp;
     }
   }
 
@@ -108,6 +118,7 @@ RuleStatus ruleStatus(
     remaining: remaining,
     dayTotal: dayTotal,
     bonusToday: bonus,
+    caughtUpToday: caughtUp,
     usedToday: engine.consumption(
       state,
       r,
@@ -122,6 +133,7 @@ RuleStatus ruleStatus(
         ? null
         : engine.savingsLeft(state, r, childId: childId, now: now),
     rangesToday: r.schedule?.rangesOn(now),
+    extraToday: r.extraHours?.rangesOn(now),
     apps: apps,
   );
 }

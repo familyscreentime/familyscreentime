@@ -69,9 +69,10 @@ class PlatformBridge(
             "appInfo" -> {
                 val packages = call.argument<List<String>>("packages") ?: emptyList()
                 val size = call.argument<Int>("size")
+                val icons = call.argument<Boolean>("icons") ?: true
                 // Drawing icons takes a moment: off the main thread.
                 worker.execute {
-                    val info = appInfo(packages, size)
+                    val info = appInfo(packages, size, icons)
                     main.post { result.success(info) }
                 }
             }
@@ -333,9 +334,14 @@ class PlatformBridge(
 
     /**
      * Names and icons (PNG) of the given packages. Packages that are not
-     * installed, or not visible to this app, are left out.
+     * installed, or not visible to this app, are left out. Without [icons],
+     * names only.
      */
-    private fun appInfo(packages: List<String>, iconSize: Int? = null): Map<String, Map<String, Any>> {
+    private fun appInfo(
+        packages: List<String>,
+        iconSize: Int? = null,
+        icons: Boolean = true,
+    ): Map<String, Map<String, Any>> {
         val pm = context.packageManager
         // A given size in pixels (icons shared with the family's devices
         // are kept small), or 48 dp.
@@ -346,6 +352,10 @@ class PlatformBridge(
             try {
                 @Suppress("DEPRECATION")
                 val info = pm.getApplicationInfo(pkg, 0)
+                if (!icons) {
+                    out[pkg] = mapOf("label" to pm.getApplicationLabel(info).toString())
+                    continue
+                }
                 val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
                 val drawable = pm.getApplicationIcon(info)
                 drawable.setBounds(0, 0, size, size)
@@ -386,6 +396,8 @@ class PlatformBridge(
         var pausedAt: Long? = null
         var interactive = true
         var unlocked = true
+        // Whether the events have come to [from] yet.
+        var reached = false
 
         fun stop(end: Long) {
             val pkg = current
@@ -406,15 +418,33 @@ class PlatformBridge(
         while (events.hasNextEvent()) {
             events.getNextEvent(e)
             val t = e.timeStamp
-            // Before [from]: only the state of the screen.
+            // Before [from]: the state of the screen, and the app in front.
+            // One opened before [from] and still in use sends no event
+            // after it: its use would be missed.
             if (t < from) {
+                @Suppress("DEPRECATION")
                 when (e.eventType) {
+                    UsageEvents.Event.MOVE_TO_FOREGROUND -> {
+                        current = e.packageName
+                        pausedAt = null
+                    }
+                    UsageEvents.Event.MOVE_TO_BACKGROUND -> {
+                        if (e.packageName == current) pausedAt = t
+                    }
+                    DEVICE_SHUTDOWN -> {
+                        current = null
+                        pausedAt = null
+                    }
                     SCREEN_INTERACTIVE -> interactive = true
                     SCREEN_NON_INTERACTIVE -> interactive = false
                     KEYGUARD_SHOWN -> unlocked = false
                     KEYGUARD_HIDDEN -> unlocked = true
                 }
                 continue
+            }
+            if (!reached) {
+                reached = true
+                if (pausedAt == null) resume(from)
             }
             @Suppress("DEPRECATION")
             when (e.eventType) {
@@ -445,6 +475,8 @@ class PlatformBridge(
                 }
             }
         }
+        // Nothing happened since [from]: the app in front stayed there.
+        if (!reached && pausedAt == null) resume(from)
         // Use still going on: up to the last pause, or not at all.
         val paused = pausedAt
         if (paused != null) stop(paused) else if (closeOpen) stop(to)

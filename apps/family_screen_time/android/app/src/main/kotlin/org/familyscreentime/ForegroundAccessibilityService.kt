@@ -107,6 +107,27 @@ class ForegroundAccessibilityService : AccessibilityService() {
     }
 
     /**
+     * Where [pkg] still has a window of some size on screen (in front,
+     * floating, in a pop-up or split-screen window), in screen coordinates;
+     * `null` when it has none. Only package names and window bounds are read.
+     */
+    fun windowBoundsOf(pkg: String): android.graphics.Rect? {
+        val list = try {
+            windows
+        } catch (e: Exception) {
+            return null
+        }
+        for (w in list) {
+            if (w.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) continue
+            if (w.root?.packageName?.toString() != pkg) continue
+            val bounds = android.graphics.Rect()
+            w.getBoundsInScreen(bounds)
+            if (!bounds.isEmpty) return bounds
+        }
+        return null
+    }
+
+    /**
      * The app whose window has the focus: the one the child uses, whatever
      * window changes were missed or misread. Null when no app window has
      * it (notification shade, lock screen…). Only the package name is read.
@@ -123,6 +144,18 @@ class ForegroundAccessibilityService : AccessibilityService() {
         val w = apps.firstOrNull { it.isFocused } ?: apps.firstOrNull { it.isActive } ?: return null
         val pkg = w.root?.packageName?.toString() ?: return null
         return if (pkg == "com.android.systemui") null else pkg
+    }
+
+    /**
+     * Whether a keyboard is on screen (an input method window). Nothing in
+     * it is read.
+     */
+    fun keyboardShown(): Boolean = try {
+        windows.any {
+            it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD
+        }
+    } catch (e: Exception) {
+        false
     }
 
     /** Whether [pkg]'s window [cls] is an app's screen, not a keyboard, a toast… */

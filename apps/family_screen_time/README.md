@@ -85,6 +85,15 @@ behind the parent code.
   the end of its next range (at 9:20, open until 12:00 for hours from 10
   to 12); its time limits still apply. The opening shows in quick actions,
   with "Close", until the hours start.
+- A rule on a group or an app can extend the hours ("Extend the hours"):
+  its apps stay open at the hours it adds, day by day, outside the general
+  hours (an audiobook app until 21:00 when everything else stops at 20:00).
+  Breaks and blocks still apply. Each rule says whether the time used then
+  counts towards the general limits (and stops with them), or comes on top
+  ("Time on top"): not counted, and open even when they are used up.
+  On a locked device, these apps are offered on the lock screen meanwhile,
+  and the child's home says what is still open. Older versions ignore
+  these hours: the general ones then apply.
 - Extra time given outside a rule's hours opens them while it lasts (a
   rule of hours only included): 30 min at 20:00 lets the child in for 30
   min, the day's time limit still applying. The extra-time sheet then
@@ -165,8 +174,11 @@ behind the parent code.
   when a limit on it has no time left, and below, smaller, each group of
   apps with a time limit in force used today, with its time (red alike). Then
   extra time, and a padlock showing the state by the action that changes
-  it: unlocking (until the end of the next allowed hours today, which
-  start early, or until midnight), or blocking now. With several children, "Lock everything" or
+  it: unlocking total screen time (until the end of the next allowed hours
+  today, which start early, or until midnight when none are left or the
+  time is used up), or blocking now. Unlocking only lifts the rules and
+  blocks on all apps: the limits, hours and blocks of a group or an app
+  still apply (lifting everything stays in the child's quick actions). With several children, "Lock everything" or
   "Unlock everything". Then the linked devices and the family's settings.
 - On a parent's device, parent mode can open with a fingerprint or the
   face (Android 10 and later, strong biometrics only), offered once after

@@ -31,6 +31,24 @@ std::wstring ComputerName() {
   return std::wstring(name, size);
 }
 
+// This app's version, from pubspec.yaml's `version:` (0.28.1+55), which
+// Flutter's build passes to the runner as FLUTTER_VERSION and
+// FLUTTER_VERSION_BUILD (see CMakeLists.txt).
+EncodableMap AppVersion() {
+#if defined(FLUTTER_VERSION) && defined(FLUTTER_VERSION_BUILD)
+  std::string version = FLUTTER_VERSION;
+  // FLUTTER_VERSION holds the name and the number: keep only the name.
+  version = version.substr(0, version.find('+'));
+  return EncodableMap{
+      {EncodableValue("version"), EncodableValue(version)},
+      {EncodableValue("build"),
+       EncodableValue(static_cast<int64_t>(FLUTTER_VERSION_BUILD))},
+  };
+#else
+  return EncodableMap{};
+#endif
+}
+
 std::wstring UserName() {
   wchar_t name[257];
   DWORD size = 257;
@@ -237,6 +255,8 @@ void PlatformChannel::Handle(
                      static_cast<LPARAM>(IntField(args, "forMs") / 1000));
     }
     result->Success();
+  } else if (method == "appVersion") {
+    result->Success(EncodableValue(AppVersion()));
   } else if (method == "disableDeviceAdmin") {
     result->Success();
   } else {

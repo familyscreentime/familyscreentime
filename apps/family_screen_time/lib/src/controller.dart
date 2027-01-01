@@ -1026,13 +1026,22 @@ class AppController extends ChangeNotifier {
     ),
   );
 
-  /// Whether restrictions are lifted for the child on [now]'s day.
+  /// Whether every restriction is lifted for the child on [now]'s day.
   bool dayUnlocked(DateTime now) => family.state.dayUnlocks.any(
-    (u) => u.childId == childId && u.coversDay(now),
+    (u) => u.childId == childId && u.appTarget == null && u.coversDay(now),
   );
 
+  /// Whether only total screen time is lifted for the child on [now]'s day:
+  /// the limits of groups and apps still apply.
+  bool totalUnlocked(DateTime now) =>
+      !dayUnlocked(now) &&
+      family.state.dayUnlocks.any(
+        (u) => u.childId == childId && u.appTarget != null && u.coversDay(now),
+      );
+
   /// Lifts (or restores) every restriction until midnight, for the child
-  /// shown or [forChild].
+  /// shown or [forChild]. Restored, the time they were lifted is kept: what
+  /// went over the limits then is no overrun.
   Future<void> setDayUnlocked(bool on, {DateTime? now, String? forChild}) {
     final t = now ?? DateTime.now();
     final childId = forChild ?? this.childId!;
@@ -1045,7 +1054,22 @@ class AppController extends ChangeNotifier {
               if (_recent(u.day, t) &&
                   !(u.childId == childId && u.coversDay(t)))
                 u,
-            if (on) DayUnlock(id: newId(), childId: childId, day: t),
+            if (on) DayUnlock(id: newId(), childId: childId, day: t, from: t),
+          ],
+          pastLifts: [
+            for (final l in family.state.pastLifts)
+              if (_recent(l.until, t)) l,
+            for (final u in family.state.dayUnlocks)
+              if (u.childId == childId &&
+                  u.coversDay(t) &&
+                  (u.from ?? dayOf(t)).isBefore(t))
+                PastLift(
+                  id: u.id,
+                  childId: childId,
+                  appTarget: u.appTarget,
+                  from: u.from ?? dayOf(t),
+                  until: t,
+                ),
           ],
         ),
       ),
@@ -1830,11 +1854,13 @@ FamilyState stateWith(
   List<TemporaryBlock>? temporaryBlocks,
   List<DayUnlock>? dayUnlocks,
   List<HoursUnlock>? hoursUnlocks,
+  List<PastLift>? pastLifts,
 }) => s.copyWith(
   bonuses: bonuses,
   temporaryBlocks: temporaryBlocks,
   dayUnlocks: dayUnlocks,
   hoursUnlocks: hoursUnlocks,
+  pastLifts: pastLifts,
 );
 
 FamilyState stateWithRules(FamilyState s, List<Rule> rules) =>

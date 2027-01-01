@@ -40,6 +40,9 @@ String _capitalize(String s) =>
 
 const _defaultRange = TimeRange(8 * 60, 20 * 60);
 
+/// Hours added to the general ones, to start from: the evening.
+const _defaultExtraRange = TimeRange(20 * 60, 21 * 60);
+
 class _RuleEditorState extends State<RuleEditor> {
   late AppTarget _target;
   bool _enabled = true;
@@ -83,6 +86,14 @@ class _RuleEditorState extends State<RuleEditor> {
   /// Allowed ranges per weekday, [DateTime.monday] to [DateTime.sunday].
   /// A day without ranges is blocked all day.
   late Map<int, List<TimeRange>> _days;
+
+  /// Hours added to the general ones ([Rule.extraHours]), per weekday; a
+  /// day without ranges adds nothing.
+  bool _addHours = false;
+
+  /// The time used then is on top of the general limits ([Rule.extraTime]).
+  bool _extraTime = false;
+  late Map<int, List<TimeRange>> _extraDays;
 
   /// The child's devices and their names, in order; the choice is offered
   /// from two devices on.
@@ -151,6 +162,15 @@ class _RuleEditorState extends State<RuleEditor> {
             ? const [_defaultRange]
             : [...?schedule.byWeekday[d]],
     };
+    final extra = r?.extraHours;
+    _addHours = extra != null;
+    _extraTime = r?.extraTime ?? false;
+    _extraDays = {
+      for (var d = DateTime.monday; d <= DateTime.sunday; d++)
+        d: extra == null
+            ? const [_defaultExtraRange]
+            : [...?extra.byWeekday[d]],
+    };
   }
 
   /// Daily time as the engine stores it: one value when every day is the
@@ -171,7 +191,11 @@ class _RuleEditorState extends State<RuleEditor> {
   WeeklySchedule? _schedule() =>
       _limitHours ? WeeklySchedule({..._days}) : null;
 
-  Future<void> _copyDay(int from) async {
+  WeeklySchedule? _extraHours() =>
+      _addHours ? WeeklySchedule({..._extraDays}) : null;
+
+  /// Copies the ranges of [from] to other days of [days].
+  Future<void> _copyDay(Map<int, List<TimeRange>> days, int from) async {
     final s = widget.controller.s;
     final chosen = <int>{};
     final ok = await showDialog<bool>(
@@ -214,25 +238,32 @@ class _RuleEditorState extends State<RuleEditor> {
     if (ok != true) return;
     setState(() {
       for (final d in chosen) {
-        _days[d] = [..._days[from]!];
+        days[d] = [...days[from]!];
       }
     });
   }
 
-  Widget _dayTile(int day) {
+  /// The ranges of [day] in [days]: the hours, or those added to them
+  /// ([extra]).
+  Widget _dayTile(
+    Map<int, List<TimeRange>> days,
+    int day, {
+    bool extra = false,
+  }) {
     final s = widget.controller.s;
-    final ranges = _days[day]!;
+    final ranges = days[day]!;
+    final none = s.t(extra ? 'dayNoExtra' : 'dayBlocked');
     final summary = ranges.isEmpty
-        ? s.t('dayBlocked')
+        ? none
         : ranges
               .map((r) => '${hm(r.startMinute)}–${hm(r.endMinute)}')
               .join(', ');
     return ExpansionTile(
-      key: PageStorageKey('day$day'),
+      key: PageStorageKey(extra ? 'extraDay$day' : 'day$day'),
       title: Text(_capitalize(s.weekday(day))),
       subtitle: Text(
         summary,
-        style: ranges.isEmpty
+        style: ranges.isEmpty && !extra
             ? TextStyle(color: Theme.of(context).colorScheme.error)
             : null,
       ),
@@ -241,7 +272,7 @@ class _RuleEditorState extends State<RuleEditor> {
           s: s,
           title: null,
           ranges: ranges,
-          onChanged: (r) => setState(() => _days[day] = r),
+          onChanged: (r) => setState(() => days[day] = r),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
@@ -252,17 +283,17 @@ class _RuleEditorState extends State<RuleEditor> {
                 icon: const Icon(Icons.wb_sunny_outlined),
                 label: Text(s.t('allDay')),
                 onPressed: () =>
-                    setState(() => _days[day] = [const TimeRange(0, 1440)]),
+                    setState(() => days[day] = [const TimeRange(0, 1440)]),
               ),
               TextButton.icon(
                 icon: const Icon(Icons.block),
-                label: Text(s.t('dayBlocked')),
-                onPressed: () => setState(() => _days[day] = []),
+                label: Text(none),
+                onPressed: () => setState(() => days[day] = []),
               ),
               TextButton.icon(
                 icon: const Icon(Icons.copy),
                 label: Text(s.t('copyDay')),
-                onPressed: () => _copyDay(day),
+                onPressed: () => _copyDay(days, day),
               ),
             ],
           ),
@@ -397,6 +428,8 @@ class _RuleEditorState extends State<RuleEditor> {
       appTarget: _target,
       deviceTarget: deviceTarget,
       schedule: _schedule(),
+      extraHours: _extraHours(),
+      extraTime: _addHours && _extraTime,
       dailyQuota: daily.$1,
       dailyQuotaByWeekday: daily.$2,
       weeklyQuota: _weekly,
@@ -837,7 +870,28 @@ class _RuleEditorState extends State<RuleEditor> {
               child: Text(s.t('scheduleIntro')),
             ),
             for (var d = DateTime.monday; d <= DateTime.sunday; d++)
-              _dayTile(d),
+              _dayTile(_days, d),
+          ],
+          // Total screen time has the general hours themselves.
+          if (_target != const AppTarget.all()) ...[
+            SwitchListTile(
+              title: Text(s.t('extraHours')),
+              subtitle: Text(s.t('extraHoursHint')),
+              value: _addHours,
+              onChanged: (v) => setState(() => _addHours = v),
+            ),
+            if (_addHours) ...[
+              SwitchListTile(
+                title: Text(s.t('extraTime')),
+                subtitle: Text(
+                  s.t(_extraTime ? 'extraTimeOnHint' : 'extraTimeOffHint'),
+                ),
+                value: _extraTime,
+                onChanged: (v) => setState(() => _extraTime = v),
+              ),
+              for (var d = DateTime.monday; d <= DateTime.sunday; d++)
+                _dayTile(_extraDays, d, extra: true),
+            ],
           ],
         ],
       ),

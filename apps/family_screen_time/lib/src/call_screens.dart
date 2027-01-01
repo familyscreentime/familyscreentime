@@ -28,6 +28,7 @@ List<UsageSegment> callScreensAsPhone(
           start: s.start,
           end: s.end,
           activity: s.activity,
+          onTopFor: s.onTopFor,
         ),
       _ => s,
     },

@@ -120,6 +120,8 @@ Json ruleToJson(Rule r) => {
   'appTarget': appTargetToJson(r.appTarget),
   'deviceTarget': deviceTargetToJson(r.deviceTarget),
   if (r.schedule != null) 'schedule': weeklyScheduleToJson(r.schedule!),
+  if (r.extraHours != null) 'extraHours': weeklyScheduleToJson(r.extraHours!),
+  if (r.extraTime) 'extraTime': true,
   if (r.dailyQuota != null) 'dailyQuota': durationToJson(r.dailyQuota!),
   if (r.dailyQuotaByWeekday.isNotEmpty)
     'dailyQuotaByWeekday': {
@@ -203,6 +205,10 @@ Rule ruleFromJson(Json j) {
     schedule: j['schedule'] == null
         ? null
         : weeklyScheduleFromJson(j['schedule'] as Json),
+    extraHours: j['extraHours'] == null
+        ? null
+        : weeklyScheduleFromJson(j['extraHours'] as Json),
+    extraTime: j['extraTime'] as bool? ?? false,
     dailyQuota: optionalDuration(j['dailyQuota']),
     dailyQuotaByWeekday: {
       for (final e in (j['dailyQuotaByWeekday'] as Json? ?? const {}).entries)
@@ -368,12 +374,37 @@ Json dayUnlockToJson(DayUnlock u) => {
   'id': u.id,
   'childId': u.childId,
   'day': dayToJson(u.day),
+  // Left out when every rule is lifted, as before 0.34.
+  if (u.appTarget != null) 'appTarget': appTargetToJson(u.appTarget!),
+  if (u.from != null) 'from': instantToJson(u.from!),
 };
 
 DayUnlock dayUnlockFromJson(Json j) => DayUnlock(
   id: j['id'] as String,
   childId: j['childId'] as String,
   day: dayFromJson(j['day']),
+  appTarget: j['appTarget'] == null
+      ? null
+      : appTargetFromJson(j['appTarget'] as Json),
+  from: optionalInstant(j['from']),
+);
+
+Json pastLiftToJson(PastLift l) => {
+  'id': l.id,
+  'childId': l.childId,
+  if (l.appTarget != null) 'appTarget': appTargetToJson(l.appTarget!),
+  'from': instantToJson(l.from),
+  'until': instantToJson(l.until),
+};
+
+PastLift pastLiftFromJson(Json j) => PastLift(
+  id: j['id'] as String,
+  childId: j['childId'] as String,
+  appTarget: j['appTarget'] == null
+      ? null
+      : appTargetFromJson(j['appTarget'] as Json),
+  from: instantFromJson(j['from']),
+  until: instantFromJson(j['until']),
 );
 
 Json familyBlockToJson(FamilyBlock b) => {
@@ -399,6 +430,7 @@ Json usageSegmentToJson(UsageSegment s) => {
   'start': instantToJson(s.start),
   'end': instantToJson(s.end),
   if (s.activity != null) 'activity': s.activity,
+  if (s.onTopFor != null) 'onTopFor': s.onTopFor!.name,
 };
 
 UsageSegment usageSegmentFromJson(Json j) {
@@ -418,6 +450,7 @@ UsageSegment usageSegmentFromJson(Json j) {
     start: instantFromJson(j['start']),
     end: instantFromJson(j['end']),
     activity: j['activity'] as String?,
+    onTopFor: TargetKind.values.asNameMap()[j['onTopFor']],
   );
 }
 
@@ -485,6 +518,8 @@ Json familyStateToJson(FamilyState s, {bool includeUsage = false}) => {
   'familyBlocks': [for (final b in s.familyBlocks) familyBlockToJson(b)],
   if (s.hoursUnlocks.isNotEmpty)
     'hoursUnlocks': [for (final u in s.hoursUnlocks) hoursUnlockToJson(u)],
+  if (s.pastLifts.isNotEmpty)
+    'pastLifts': [for (final l in s.pastLifts) pastLiftToJson(l)],
   if (includeUsage) 'usage': [for (final u in s.usage) usageSegmentToJson(u)],
 };
 
@@ -495,6 +530,7 @@ FamilyState familyStateFromJson(Json j, {List<UsageSegment>? usage}) =>
       temporaryBlocks: _list(j['temporaryBlocks'], temporaryBlockFromJson),
       hoursUnlocks: _list(j['hoursUnlocks'], hoursUnlockFromJson),
       dayUnlocks: _list(j['dayUnlocks'], dayUnlockFromJson),
+      pastLifts: _list(j['pastLifts'], pastLiftFromJson),
       familyBlocks: _list(j['familyBlocks'], familyBlockFromJson),
       usage: usage ?? _list(j['usage'], usageSegmentFromJson),
     );

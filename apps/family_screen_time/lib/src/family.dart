@@ -207,6 +207,8 @@ String ruleSummary(
       'days': s.days(r.rollingQuota!.days),
     }),
   if (r.schedule != null) s.t('ruleSummarySchedule'),
+  if (r.extraHours != null)
+    s.t(r.extraTime ? 'ruleSummaryExtraTime' : 'ruleSummaryExtraHours'),
   if (r.breakPolicy != null)
     s.t('ruleSummaryBreak', {
       'length': s.duration(r.breakPolicy!.length),

@@ -234,8 +234,9 @@ class _ChildHomeState extends State<ChildHome> with WidgetsBindingObserver {
     final s = c.s;
     final now = DateTime.now();
     final day = c.dayUnlocked(now);
+    final total = c.totalUnlocked(now);
     final early = c.hoursOpenedEarly(now);
-    if (!day && early.isEmpty) return null;
+    if (!day && !total && early.isEmpty) return null;
     final scheme = Theme.of(context).colorScheme;
     final text = TextStyle(color: scheme.onPrimary);
     return Card(
@@ -251,11 +252,18 @@ class _ChildHomeState extends State<ChildHome> with WidgetsBindingObserver {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    s.t(day ? 'liftedDayTitle' : 'liftedHoursTitle'),
+                    s.t(
+                      day
+                          ? 'liftedDayTitle'
+                          : total
+                          ? 'liftedTotalTitle'
+                          : 'liftedHoursTitle',
+                    ),
                     style: Theme.of(context).textTheme.titleMedium
                         ?.copyWith(color: scheme.onPrimary),
                   ),
                   if (day) Text(s.t('liftedDayText'), style: text),
+                  if (total) Text(s.t('liftedTotalText'), style: text),
                   for (final u in early)
                     Text(
                       s.t('liftedHoursText', {
@@ -297,7 +305,9 @@ class _ChildHomeState extends State<ChildHome> with WidgetsBindingObserver {
     c.enterParentMode();
     try {
       final now = DateTime.now();
-      if (c.dayUnlocked(now)) await c.setDayUnlocked(false, now: now);
+      if (c.dayUnlocked(now) || c.totalUnlocked(now)) {
+        await c.setDayUnlocked(false, now: now);
+      }
       for (final u in c.hoursOpenedEarly(now)) {
         await c.closeHoursEarly(u.id, now: now);
       }
@@ -308,6 +318,24 @@ class _ChildHomeState extends State<ChildHome> with WidgetsBindingObserver {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(c.s.t('relocked'))));
     await _refresh();
+  }
+
+  /// The rules adding hours on this device that are not over yet today,
+  /// with those hours.
+  List<(Rule, List<TimeRange>)> _extraLeft(DateTime now) {
+    final c = widget.controller;
+    final groups = c.family.config.deviceGroups;
+    final minute = now.hour * 60 + now.minute;
+    return [
+      for (final st in _status)
+        if (st.rule.deviceTarget.covers(c.settings.deviceId, groups))
+          if ([
+                for (final r in st.extraToday ?? const <TimeRange>[])
+                  if (r.endMinute > minute) r,
+              ]
+              case final left when left.isNotEmpty)
+            (st.rule, left),
+    ];
   }
 
   String _ranges(List<TimeRange> ranges) {
@@ -415,7 +443,9 @@ class _ChildHomeState extends State<ChildHome> with WidgetsBindingObserver {
                     children: [
                       Text(
                         s.t('usualTime', {
-                          'time': s.duration(total - st.bonusToday),
+                          'time': s.duration(
+                            total - st.bonusToday - st.caughtUpToday,
+                          ),
                         }),
                       ),
                       Chip(
@@ -461,6 +491,12 @@ class _ChildHomeState extends State<ChildHome> with WidgetsBindingObserver {
                     : s.t('scheduleToday', {
                         'ranges': _ranges(st.rangesToday!),
                       }),
+              ),
+            if (st.extraToday?.isNotEmpty ?? false)
+              Text(
+                s.t(st.rule.extraTime ? 'extraTodayOnTop' : 'extraToday', {
+                  'ranges': _ranges(st.extraToday!),
+                }),
               ),
             // Total screen time and single apps: no list of apps.
             if (st.rule.appTarget.kind != TargetKind.group) ...[
@@ -581,6 +617,18 @@ class _ChildHomeState extends State<ChildHome> with WidgetsBindingObserver {
                 ),
                 const SizedBox(height: 8),
                 Text(closed, textAlign: TextAlign.center),
+                // What is still open, or will be, later today.
+                for (final (rule, ranges) in _extraLeft(DateTime.now()))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      s.t('extraStillOpen', {
+                        'label': c.labelOf(rule),
+                        'ranges': _ranges(ranges),
+                      }),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
                 const SizedBox(height: 24),
                 Text(
                   s.t('appClosedHint'),

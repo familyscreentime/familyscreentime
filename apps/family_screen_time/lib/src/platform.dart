@@ -171,13 +171,17 @@ class PlatformApi {
 
   /// Names and icons of [packages]; missing ones are not installed (or not
   /// visible to this app). Icons are [iconSize] pixels wide when given.
+  /// Without [icons], names only: drawing icons loads each app's pictures
+  /// in memory, which the monitor cannot afford during a game.
   Future<Map<String, AppInfo>> appInfo(
     Iterable<String> packages, {
     int? iconSize,
+    bool icons = true,
   }) async {
     final m = await _channel.invokeMapMethod<String, Object?>('appInfo', {
       'packages': packages.toList(),
       'size': ?iconSize,
+      if (!icons) 'icons': false,
     });
     return {
       for (final e in (m ?? const {}).entries)

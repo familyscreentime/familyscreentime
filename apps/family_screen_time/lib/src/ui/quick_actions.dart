@@ -115,6 +115,16 @@ class QuickActions extends StatelessWidget {
                 child: Text(s.t('openEarlyClose')),
               ),
             ),
+          // Lifted from the parent's home: total screen time only.
+          if (c.totalUnlocked(now))
+            ListTile(
+              leading: const Icon(Icons.lock_open),
+              title: Text(s.t('totalUnlockedActive')),
+              trailing: TextButton(
+                onPressed: () => c.setDayUnlocked(false, now: clock()),
+                child: Text(s.t('relock')),
+              ),
+            ),
           SwitchListTile(
             secondary: const Icon(Icons.lock_open),
             title: Text(s.t('unlockDay')),
@@ -256,14 +266,19 @@ class QuickActions extends StatelessWidget {
 /// Rules that extra time can raise for the child shown: those outside
 /// their hours now first (extra time given then opens them while it lasts,
 /// a limit of hours only included), then the one closest to running out.
-Future<List<Rule>> _bonusRules(AppController c, DateTime now) async {
+/// With them, those on total screen time that are used up and in force:
+/// extra time given to a group would open nothing without them.
+Future<(List<Rule>, Set<String>)> _bonusRules(
+  AppController c,
+  DateTime now,
+) async {
   bool closed(Rule r) => r.schedule != null && !r.schedule!.allows(now);
   final rules = [
     // The child changes their own limits themselves.
     for (final r in c.activeChildRules)
       if (!r.setByChild && (r.hasQuota || closed(r))) r,
   ];
-  if (rules.length < 2) return rules;
+  if (rules.length < 2) return (rules, const <String>{});
   final state = c.family.state.copyWith(usage: await c.recentUsage());
   final engine = RuleEngine(c.family.config);
   final left = {
@@ -279,10 +294,20 @@ Future<List<Rule>> _bonusRules(AppController c, DateTime now) async {
                 ).remaining ??
                 const Duration(days: 365),
   };
-  return rules..sort((a, b) {
+  rules.sort((a, b) {
     final byHours = (closed(a) ? 0 : 1).compareTo(closed(b) ? 0 : 1);
     return byHours != 0 ? byHours : left[a.id]!.compareTo(left[b.id]!);
   });
+  return (
+    rules,
+    {
+      for (final r in rules)
+        if (r.appTarget == const AppTarget.all() &&
+            left[r.id]! <= Duration.zero &&
+            !engine.isRuleUnlocked(state, r, now))
+          r.id,
+    },
+  );
 }
 
 /// The devices of the child shown, as (id, name), by name: those linked
@@ -312,7 +337,7 @@ Future<void> showBonusSheet(
   DateTime Function() clock = DateTime.now,
 }) async {
   final s = c.s;
-  final rules = await _bonusRules(c, clock());
+  final (rules, totalUsedUp) = await _bonusRules(c, clock());
   if (!context.mounted) return;
   if (rules.isEmpty) {
     ScaffoldMessenger.of(context)
@@ -320,9 +345,9 @@ Future<void> showBonusSheet(
     return;
   }
   // Outside the hours, every limit closed now (all must open for the
-  // child to get in); else the limit closest to running out. Others can be
-  // added (or taken away): extra game time need not raise total screen
-  // time.
+  // child to get in); else the limit closest to running out, with total
+  // screen time if it is used up too. Others can be added (or taken away):
+  // extra game time need not raise total screen time.
   final now = clock();
   final devices = await _bonusDevices(c);
   if (!context.mounted) return;
@@ -330,7 +355,9 @@ Future<void> showBonusSheet(
     for (final r in rules)
       if (r.schedule != null && !r.schedule!.allows(now)) r.id,
   };
-  final chosen = closedNow.isNotEmpty ? closedNow : {rules.first.id};
+  final chosen = closedNow.isNotEmpty
+      ? closedNow
+      : {rules.first.id, ...totalUsedUp};
   var amount = Duration(minutes: c.presets.first);
   // Every device of the child, or a single one (homework on the PC).
   String? device;

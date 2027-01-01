@@ -4,7 +4,8 @@ library;
 import 'calendar.dart';
 import 'targets.dart';
 
-/// Extra time granted to a child.
+/// Extra time granted to a child, to use from the moment it is given: an
+/// overrun at that time is wiped out (see [RuleEngine.remainingQuota]).
 ///
 /// It targets either one rule ([ruleId]: the UI default, which offers the
 /// limit currently blocking), or every rule of the child with exactly the
@@ -13,7 +14,7 @@ import 'targets.dart';
 /// [deviceTarget] limits it to some of the child's devices (homework on
 /// the PC once the day's time is used up): there, the limit allows that
 /// much more time; elsewhere, only what was used of it on those devices
-/// counts (see [RuleEngine.deviceBonuses]).
+/// counts.
 class Bonus {
   final String id;
   final String childId;
@@ -99,16 +100,57 @@ class TemporaryBlock {
 }
 
 /// Restrictions (schedules, quotas, breaks) lifted until midnight.
-/// Usage is still recorded but produces no overrun.
+/// Usage is still recorded but produces no overrun from then on; what was
+/// over the limit before stays an overrun.
+///
+/// With [appTarget], only the child's rules with exactly that app target
+/// are lifted ("All": total screen time, its hours included); the others
+/// still apply. Without it, every rule is.
+///
+/// Put back before midnight, the restrictions apply again: the lift is then
+/// replaced by a [PastLift].
 class DayUnlock {
   final String id;
   final String childId;
   final DateTime day;
+  final AppTarget? appTarget;
 
-  DayUnlock({required this.id, required this.childId, required DateTime day})
-    : day = dayOf(day);
+  /// When they were lifted (`null` before 0.34: taken as the whole day).
+  final DateTime? from;
+
+  DayUnlock({
+    required this.id,
+    required this.childId,
+    required DateTime day,
+    this.appTarget,
+    this.from,
+  }) : day = dayOf(day);
 
   bool coversDay(DateTime t) => sameDay(day, t);
+}
+
+/// Restrictions lifted from [from] to [until], then put back. The time used
+/// meanwhile still counts, but what went over the limit then was allowed: it
+/// is no overrun for the following days.
+///
+/// Apart from [DayUnlock], which older versions take as lifted until
+/// midnight.
+class PastLift {
+  final String id;
+  final String childId;
+
+  /// The rules lifted, as for [DayUnlock.appTarget].
+  final AppTarget? appTarget;
+  final DateTime from;
+  final DateTime until;
+
+  const PastLift({
+    required this.id,
+    required this.childId,
+    this.appTarget,
+    required this.from,
+    required this.until,
+  });
 }
 
 /// A rule's hours opened early by the parent, from [from] to [until]: the

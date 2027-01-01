@@ -28,6 +28,9 @@ abstract final class FamilyKeys {
   static const dayUnlock = 'dayUnlock/';
   static const familyBlock = 'familyBlock/';
   static const hoursUnlock = 'hoursUnlock/';
+
+  /// Restrictions lifted then put back, from 0.34.
+  static const pastLift = 'pastLift/';
   static const injected = 'injected/';
   static const selfLimitLog = 'selfLimitLog/';
 
@@ -39,6 +42,7 @@ abstract final class FamilyKeys {
     'dayUnlocks': dayUnlock,
     'familyBlocks': familyBlock,
     'hoursUnlocks': hoursUnlock,
+    'pastLifts': pastLift,
   };
 }
 

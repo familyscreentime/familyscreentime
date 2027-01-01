@@ -187,6 +187,8 @@ class _RuleHistoryScreenState extends State<RuleHistoryScreen> {
           s.t('historyOverrun', {'time': s.duration(d.overrun)}),
           h.counts(d) ? error : null,
         ),
+      if (d.excused > Duration.zero)
+        (s.t('historyExcused', {'time': s.duration(d.excused)}), null),
       if (d.bonus > Duration.zero)
         (s.t('historyBonus', {'time': s.duration(d.bonus)}), null),
       if (d.caughtUp > Duration.zero)

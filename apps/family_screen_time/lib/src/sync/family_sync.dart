@@ -112,6 +112,7 @@ class FamilySyncPolicy extends SyncPolicy {
     FamilyKeys.temporaryBlock,
     FamilyKeys.dayUnlock,
     FamilyKeys.hoursUnlock,
+    FamilyKeys.pastLift,
     FamilyKeys.injected,
     FamilyKeys.selfLimitLog,
   ];

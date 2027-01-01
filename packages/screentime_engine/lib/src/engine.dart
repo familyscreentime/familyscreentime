@@ -125,6 +125,7 @@ class FamilyState {
   final List<DayUnlock> dayUnlocks;
   final List<FamilyBlock> familyBlocks;
   final List<HoursUnlock> hoursUnlocks;
+  final List<PastLift> pastLifts;
 
   const FamilyState({
     this.rules = const [],
@@ -134,6 +135,7 @@ class FamilyState {
     this.dayUnlocks = const [],
     this.familyBlocks = const [],
     this.hoursUnlocks = const [],
+    this.pastLifts = const [],
   });
 
   FamilyState copyWith({
@@ -144,6 +146,7 @@ class FamilyState {
     List<DayUnlock>? dayUnlocks,
     List<FamilyBlock>? familyBlocks,
     List<HoursUnlock>? hoursUnlocks,
+    List<PastLift>? pastLifts,
   }) => FamilyState(
     rules: rules ?? this.rules,
     usage: usage ?? this.usage,
@@ -152,6 +155,7 @@ class FamilyState {
     dayUnlocks: dayUnlocks ?? this.dayUnlocks,
     familyBlocks: familyBlocks ?? this.familyBlocks,
     hoursUnlocks: hoursUnlocks ?? this.hoursUnlocks,
+    pastLifts: pastLifts ?? this.pastLifts,
   );
 }
 
@@ -244,8 +248,12 @@ class DayLedger {
   /// Savings built up that day, usable on the following days.
   final Duration saved;
 
-  /// Overrun beyond the quota, bonuses and savings used.
+  /// Overrun beyond the quota, bonuses and savings used, [excused] left out.
   final Duration overrun;
+
+  /// Time over the limit while the parent had lifted it ([DayUnlock],
+  /// [PastLift]): no overrun.
+  final Duration excused;
 
   const DayLedger({
     required this.day,
@@ -262,6 +270,7 @@ class DayLedger {
     required this.savingsUsed,
     required this.saved,
     required this.overrun,
+    this.excused = Duration.zero,
   });
 
   DayLedger.inactive(this.day)
@@ -277,7 +286,8 @@ class DayLedger {
       savingsAvailable = Duration.zero,
       savingsUsed = Duration.zero,
       saved = Duration.zero,
-      overrun = Duration.zero;
+      overrun = Duration.zero,
+      excused = Duration.zero;
 }
 
 /// Where a rule's quota stands over a period, bonuses included.
@@ -287,6 +297,15 @@ typedef _Balance = ({
 
   /// The bonuses, as given or, for those of other devices, as used.
   Duration bonus,
+
+  /// Overrun, savings deducted, without what was made while lifted.
+  Duration overrun,
+
+  /// Overrun made while the rule was lifted ([DayUnlock], [PastLift]).
+  Duration excused,
+
+  /// Time used while lifted beyond the time left, savings not deducted.
+  Duration liftedExcess,
 });
 
 /// One day's savings, identified by its position in the simulation.
@@ -987,6 +1006,10 @@ class RuleEngine {
   /// since it was granted, beyond what the limit allowed. The other devices
   /// thus stay where they were, and the time it gave is not counted as an
   /// overrun.
+  ///
+  /// The overrun starts [margin] beyond [own] (savings, and what was taken
+  /// from the day's quota). Its part made while the rule was lifted is given
+  /// apart, until a bonus wipes it out.
   _Balance _balance(
     FamilyState state,
     Rule r, {
@@ -996,6 +1019,7 @@ class RuleEngine {
     required DateTime to,
     required Duration own,
     Duration savings = Duration.zero,
+    Duration margin = Duration.zero,
   }) {
     final given = [
       for (final b in state.bonuses)
@@ -1057,9 +1081,35 @@ class RuleEngine {
       }
     }
 
+    final lifts = mergeIntervals([
+      for (final l in _lifts(state, r)) ?l.clip(from, to),
+    ]);
+    Duration positive(Duration d) => d > Duration.zero ? d : Duration.zero;
+    Duration excess() => positive(-left);
+    Duration overrun() => positive(-left - margin);
+    var excused = Duration.zero;
+    var liftedExcess = Duration.zero;
+
+    // [advance], noting what goes over while lifted.
+    void run(DateTime from, DateTime to) {
+      var t = from;
+      for (final l in lifts) {
+        final start = l.start.isBefore(t) ? t : l.start;
+        final end = l.end.isAfter(to) ? to : l.end;
+        if (!start.isBefore(end)) continue;
+        advance(t, start);
+        final (over, beyond) = (overrun(), excess());
+        advance(start, end);
+        excused += overrun() - over;
+        liftedExcess += excess() - beyond;
+        t = end;
+      }
+      advance(t, to);
+    }
+
     var since = from;
     for (final b in given) {
-      advance(since, b.grantedAt);
+      run(since, b.grantedAt);
       since = b.grantedAt;
       if (b.onAllDevices) {
         var amount = b.amount;
@@ -1077,9 +1127,30 @@ class RuleEngine {
           bonus += b.amount;
         }
       }
+      if (excused > overrun()) excused = overrun();
+      if (liftedExcess > excess()) liftedExcess = excess();
     }
-    advance(since, to);
-    return (left: left, bonus: bonus);
+    run(since, to);
+    return (
+      left: left,
+      bonus: bonus,
+      overrun: overrun() - excused,
+      excused: excused,
+      liftedExcess: liftedExcess,
+    );
+  }
+
+  /// When [r] was lifted: until midnight, or until put back.
+  Iterable<Interval> _lifts(FamilyState state, Rule r) sync* {
+    bool lifts(String childId, AppTarget? target) =>
+        childId == r.childId && (target == null || target == r.appTarget);
+    for (final u in state.dayUnlocks) {
+      if (!lifts(u.childId, u.appTarget)) continue;
+      yield Interval(u.from ?? u.day, addDays(u.day, 1));
+    }
+    for (final l in state.pastLifts) {
+      if (lifts(l.childId, l.appTarget)) yield Interval(l.from, l.until);
+    }
   }
 
   /// Time available for the rule: the minimum over the day, the week and the
@@ -1272,13 +1343,18 @@ class RuleEngine {
         to: end,
         own: own,
         savings: available,
+        margin: (overrunQuota ?? quota) - own + available,
       );
       final allowance = balance.left + used;
       final extra = allowance - own;
 
       var drawn = Duration.zero;
-      if (!unlocked && used > allowance) {
-        var need = used - allowance;
+      if (used > allowance) {
+        // Still lifted: savings are only spent on what came before.
+        var need =
+            used -
+            allowance -
+            (unlocked ? balance.liftedExcess : Duration.zero);
         for (final p in pots) {
           if (need <= Duration.zero) break;
           final take = p.left < need ? p.left : need;
@@ -1291,10 +1367,7 @@ class RuleEngine {
 
       // Overrun is measured against the nominal quota so that carry-overs
       // do not snowball, and against the most generous limit of the day.
-      var over = overrunQuota == null
-          ? Duration.zero
-          : used - (overrunQuota + extra) - drawn;
-      if (unlocked || over < Duration.zero) over = Duration.zero;
+      final over = overrunQuota == null ? Duration.zero : balance.overrun;
       overruns.add(over);
 
       // Savings: what is left of the day's quota, carry-over deducted,
@@ -1329,6 +1402,7 @@ class RuleEngine {
           savingsUsed: drawn,
           saved: saved,
           overrun: over,
+          excused: overrunQuota == null ? Duration.zero : balance.excused,
         ),
       );
     }
@@ -1363,16 +1437,14 @@ class RuleEngine {
     final end = addDays(day, 1);
     final quota = _overrunQuota(r, day, end);
     if (quota == null || !_ruleActiveOn(r, day)) return Duration.zero;
-    if (isRuleUnlocked(state, r, day)) return Duration.zero;
-    final over = -_balance(
+    return _balance(
       state,
       r,
       childId: childId,
       from: day,
       to: end,
       own: quota,
-    ).left;
-    return over > Duration.zero ? over : Duration.zero;
+    ).overrun;
   }
 
   /// Carry-over due for a day, from the previous days' overruns
@@ -1414,8 +1486,8 @@ class RuleEngine {
   }
 
   /// Daily-limit overrun on a given day, beyond the nominal quota, bonuses
-  /// and savings used. Zero when the rule has no daily limit, was not in
-  /// force, or the day was unlocked.
+  /// and savings used. Zero when the rule has no daily limit or was not in
+  /// force; what went over while it was lifted is left out.
   Duration dailyOverrun(
     FamilyState state,
     Rule r, {

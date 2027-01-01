@@ -1040,7 +1040,8 @@ class AppController extends ChangeNotifier {
       );
 
   /// Lifts (or restores) every restriction until midnight, for the child
-  /// shown or [forChild].
+  /// shown or [forChild]. Restored, the time they were lifted is kept: what
+  /// went over the limits then is no overrun.
   Future<void> setDayUnlocked(bool on, {DateTime? now, String? forChild}) {
     final t = now ?? DateTime.now();
     final childId = forChild ?? this.childId!;
@@ -1053,7 +1054,22 @@ class AppController extends ChangeNotifier {
               if (_recent(u.day, t) &&
                   !(u.childId == childId && u.coversDay(t)))
                 u,
-            if (on) DayUnlock(id: newId(), childId: childId, day: t),
+            if (on) DayUnlock(id: newId(), childId: childId, day: t, from: t),
+          ],
+          pastLifts: [
+            for (final l in family.state.pastLifts)
+              if (_recent(l.until, t)) l,
+            for (final u in family.state.dayUnlocks)
+              if (u.childId == childId &&
+                  u.coversDay(t) &&
+                  (u.from ?? dayOf(t)).isBefore(t))
+                PastLift(
+                  id: u.id,
+                  childId: childId,
+                  appTarget: u.appTarget,
+                  from: u.from ?? dayOf(t),
+                  until: t,
+                ),
           ],
         ),
       ),
@@ -1838,11 +1854,13 @@ FamilyState stateWith(
   List<TemporaryBlock>? temporaryBlocks,
   List<DayUnlock>? dayUnlocks,
   List<HoursUnlock>? hoursUnlocks,
+  List<PastLift>? pastLifts,
 }) => s.copyWith(
   bonuses: bonuses,
   temporaryBlocks: temporaryBlocks,
   dayUnlocks: dayUnlocks,
   hoursUnlocks: hoursUnlocks,
+  pastLifts: pastLifts,
 );
 
 FamilyState stateWithRules(FamilyState s, List<Rule> rules) =>

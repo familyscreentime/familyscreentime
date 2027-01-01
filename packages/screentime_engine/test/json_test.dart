@@ -124,8 +124,18 @@ void main() {
             voluntary: true,
           ),
         ],
+        pastLifts: [
+          PastLift(id: 'l', childId: child, from: at(1, 9), until: at(1, 10)),
+          PastLift(
+            id: 'l2',
+            childId: child,
+            appTarget: const AppTarget.all(),
+            from: at(2, 9),
+            until: at(2, 10),
+          ),
+        ],
         dayUnlocks: [
-          DayUnlock(id: 'u', childId: child, day: at(1, 0)),
+          DayUnlock(id: 'u', childId: child, day: at(1, 0), from: at(1, 9)),
           DayUnlock(
             id: 'v',
             childId: child,
@@ -150,6 +160,11 @@ void main() {
       expect(copy.temporaryBlocks.first.message, 'À table !');
       expect(copy.temporaryBlocks.last.message, isNull);
       expect(copy.dayUnlocks.first.appTarget, isNull);
+      expect(copy.dayUnlocks.first.from, at(1, 9));
+      expect(copy.dayUnlocks.last.from, isNull);
+      expect(copy.pastLifts.first.appTarget, isNull);
+      expect(copy.pastLifts.last.appTarget, const AppTarget.all());
+      expect(copy.pastLifts.first.until, at(1, 10));
       expect(copy.dayUnlocks.last.appTarget, const AppTarget.all());
     });
 

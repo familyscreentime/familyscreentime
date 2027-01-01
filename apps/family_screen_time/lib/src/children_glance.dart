@@ -186,7 +186,13 @@ UnlockPlan planUnlock(
         lifted.state,
         dayUnlocks: [
           ...lifted.state.dayUnlocks,
-          DayUnlock(id: newId(), childId: childId, day: now, appTarget: total),
+          DayUnlock(
+            id: newId(),
+            childId: childId,
+            day: now,
+            appTarget: total,
+            from: now,
+          ),
         ],
       ),
     ),

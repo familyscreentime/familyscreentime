@@ -109,6 +109,23 @@ void main() {
       expect(check(c, now).reason, Reason.withinLimits);
     });
 
+    test('put back, the time they were lifted is kept', () async {
+      final c = controller();
+      await c.setDayUnlocked(true, now: now);
+      expect(c.family.state.dayUnlocks.single.from, now);
+      final end = now.add(const Duration(minutes: 30));
+      await c.setDayUnlocked(false, now: end);
+      expect(c.dayUnlocked(end), isFalse);
+      final lift = c.family.state.pastLifts.single;
+      expect((lift.childId, lift.appTarget), ('emma', null));
+      expect((lift.from, lift.until), (now, end));
+      // Lifted again: the first time is still known.
+      final again = end.add(const Duration(hours: 1));
+      await c.setDayUnlocked(true, now: again);
+      await c.setDayUnlocked(false, now: again.add(const Duration(hours: 1)));
+      expect(c.family.state.pastLifts, hasLength(2));
+    });
+
     test('only total screen time lifted: not "restrictions lifted"', () async {
       final c = controller(
         state: FamilyState(

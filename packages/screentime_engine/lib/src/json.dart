@@ -376,6 +376,7 @@ Json dayUnlockToJson(DayUnlock u) => {
   'day': dayToJson(u.day),
   // Left out when every rule is lifted, as before 0.34.
   if (u.appTarget != null) 'appTarget': appTargetToJson(u.appTarget!),
+  if (u.from != null) 'from': instantToJson(u.from!),
 };
 
 DayUnlock dayUnlockFromJson(Json j) => DayUnlock(
@@ -385,6 +386,25 @@ DayUnlock dayUnlockFromJson(Json j) => DayUnlock(
   appTarget: j['appTarget'] == null
       ? null
       : appTargetFromJson(j['appTarget'] as Json),
+  from: optionalInstant(j['from']),
+);
+
+Json pastLiftToJson(PastLift l) => {
+  'id': l.id,
+  'childId': l.childId,
+  if (l.appTarget != null) 'appTarget': appTargetToJson(l.appTarget!),
+  'from': instantToJson(l.from),
+  'until': instantToJson(l.until),
+};
+
+PastLift pastLiftFromJson(Json j) => PastLift(
+  id: j['id'] as String,
+  childId: j['childId'] as String,
+  appTarget: j['appTarget'] == null
+      ? null
+      : appTargetFromJson(j['appTarget'] as Json),
+  from: instantFromJson(j['from']),
+  until: instantFromJson(j['until']),
 );
 
 Json familyBlockToJson(FamilyBlock b) => {
@@ -498,6 +518,8 @@ Json familyStateToJson(FamilyState s, {bool includeUsage = false}) => {
   'familyBlocks': [for (final b in s.familyBlocks) familyBlockToJson(b)],
   if (s.hoursUnlocks.isNotEmpty)
     'hoursUnlocks': [for (final u in s.hoursUnlocks) hoursUnlockToJson(u)],
+  if (s.pastLifts.isNotEmpty)
+    'pastLifts': [for (final l in s.pastLifts) pastLiftToJson(l)],
   if (includeUsage) 'usage': [for (final u in s.usage) usageSegmentToJson(u)],
 };
 
@@ -508,6 +530,7 @@ FamilyState familyStateFromJson(Json j, {List<UsageSegment>? usage}) =>
       temporaryBlocks: _list(j['temporaryBlocks'], temporaryBlockFromJson),
       hoursUnlocks: _list(j['hoursUnlocks'], hoursUnlockFromJson),
       dayUnlocks: _list(j['dayUnlocks'], dayUnlockFromJson),
+      pastLifts: _list(j['pastLifts'], pastLiftFromJson),
       familyBlocks: _list(j['familyBlocks'], familyBlockFromJson),
       usage: usage ?? _list(j['usage'], usageSegmentFromJson),
     );

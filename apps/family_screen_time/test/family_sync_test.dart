@@ -63,6 +63,14 @@ FamilyData richFamily() => FamilyData(
         validUntil: _now.add(const Duration(hours: 12)),
       ),
     ],
+    pastLifts: [
+      PastLift(
+        id: 'lift1',
+        childId: 'emma',
+        from: _now,
+        until: _now.add(const Duration(minutes: 30)),
+      ),
+    ],
   ),
   groupNames: const {'games': 'Jeux', 'music': 'Musique'},
   appNames: const {'minecraft': 'Minecraft'},

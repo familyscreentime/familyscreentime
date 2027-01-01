@@ -210,6 +210,7 @@ FamilyData mergeJoining({
       'temporaryBlocks',
       'dayUnlocks',
       'hoursUnlocks',
+      'pastLifts',
     ]) {
       final items = _list(gState[k]);
       for (final i in _list(lState[k])) {
@@ -294,6 +295,10 @@ FamilyData keepOnLeaving(FamilyData family, String childId, String deviceId) {
       hoursUnlocks: [
         for (final u in s.hoursUnlocks)
           if (u.childId == childId) u,
+      ],
+      pastLifts: [
+        for (final l in s.pastLifts)
+          if (l.childId == childId) l,
       ],
     ),
     injected: [
